@@ -168,6 +168,14 @@ def local_time(ts):
         return time.strftime("%H:%M", time.gmtime(ts + 3 * 3600))
 
 
+def _recipient_ok(value):
+    """Проверка адресата: должно быть натуральное число (заглушки вроде '0' не считаются)."""
+    try:
+        return int(str(value).strip()) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] in ("whoami", "test"):
         if sys.argv[1] == "test":
@@ -187,7 +195,7 @@ def main():
     now_ts = int(time.time())
 
     ch = channel()
-    recipient_ok = bool(TELEGRAM_CHAT_ID) if ch == "telegram" else bool(MAX_USER_ID)
+    recipient_ok = _recipient_ok(TELEGRAM_CHAT_ID) if ch == "telegram" else _recipient_ok(MAX_USER_ID)
     if ch and not recipient_ok:
         # первый запуск: подсказываем свой chat_id/user_id, чтобы вписать в секреты
         print(f"Сейчас дом: {'в сети' if alive else 'НЕдоступен'} ({info})")
