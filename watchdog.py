@@ -309,20 +309,20 @@ def get_clients():
     cj = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 
-    def http_call(method, path, data=None, ctype=None, tries=2):
+    def http_call(method, path, data=None, ctype=None, tries=3):
         last = None
         for _ in range(tries):
             try:
                 req = urllib.request.Request(f"https://{host}{path}", data=data, method=method)
                 if ctype:
                     req.add_header("Content-Type", ctype)
-                with opener.open(req, timeout=TIMEOUT) as resp:
+                with opener.open(req, timeout=10) as resp:
                     return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
             except urllib.error.HTTPError as e:
                 return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
             except Exception as e:
                 last = e
-                time.sleep(4)
+                time.sleep(3)
         raise ConnectionError(f"{path}: {type(last).__name__}: {last}")
 
     st, hdr, _ = http_call("GET", "/auth")
