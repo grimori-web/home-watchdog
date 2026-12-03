@@ -30,12 +30,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Установка paramiko (для SSH к роутеру)
+        run: pip install paramiko
+
       - name: Проверка доступности дома
         env:
           WATCH_URL: ${{ secrets.WATCH_URL }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python watchdog.py ${{ github.event.inputs.mode }}
+          KEEN_HOST: ${{ secrets.KEEN_HOST }}
+          KEEN_SSH_USER: ${{ secrets.KEEN_SSH_USER }}
+          KEEN_SSH_PASS: ${{ secrets.KEEN_SSH_PASS }}
+          LIGHT_DEVICES: ${{ secrets.LIGHT_DEVICES }}
+        run: python watchdog.py
 
       - name: Сохранить состояние
         run: |
