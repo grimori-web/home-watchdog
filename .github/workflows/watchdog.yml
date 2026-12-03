@@ -1,0 +1,45 @@
+name: Вахтёр дома
+
+on:
+  schedule:
+    # каждые 5 минут (по часам GitHub, UTC)
+    - cron: "*/5 * * * *"
+  # запуск вручную из вкладки Actions — для настройки и тестов
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# чтобы проверки не наслаивались друг на друга
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Проверка доступности дома
+        env:
+          WATCH_URL: ${{ secrets.WATCH_URL }}
+          MAX_TOKEN: ${{ secrets.MAX_TOKEN }}
+          MAX_USER_ID: ${{ secrets.MAX_USER_ID }}
+        run: python watchdog.py
+
+      - name: Сохранить состояние
+        run: |
+          git config user.name "watchdog"
+          git config user.email "watchdog@users.noreply.github.com"
+          git add state.json
+          if git diff --cached --quiet; then
+            echo "Состояние не изменилось"
+          else
+            git commit -m "watchdog: обновление состояния"
+            git push
+          fi
