@@ -9,16 +9,19 @@
 
 Режимы:
     python watchdog.py          — обычная проверка (запускается по расписанию)
-    python watchdog.py whoami   — показать, кто писал боту (найти свой chat_id/user_id)
+    python watchdog.py test     — тест доставки сообщения
+    python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
+    python watchdog.py pulse    — недельный отчёт: падения и простой за 7 дней
 
 Все настройки приходят из переменных окружения:
     WATCH_URL    — адрес дома (KeenDNS), например https://grimori.keenetic.pro
     TELEGRAM_TOKEN  — токен бота из BotFather (секрет!)
-    TELEGRAM_CHAT_ID — твой chat_id в Telegram (можно не задавать для первого запуска)
-    MAX_TOKEN    — токен бота из MAX (секрет!), если используешь MAX
+    TELEGRAM_CHAT_ID — твой chat_id в Telegram
+    MAX_TOKEN    — токен бота из MAX, если используешь MAX
     MAX_USER_ID  — твой user_id в MAX, если используешь MAX
     MAX_API_BASE — базовый адрес API MAX (по умолчанию platform-api.max.ru)
     STATE_FILE   — файл состояния (по умолчанию state.json)
+    EVENTS_FILE  — журнал событий (по умолчанию events.log)
 """
 
 import json
@@ -27,6 +30,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 WATCH_URL = os.environ.get("WATCH_URL", "").strip()
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
@@ -35,6 +39,7 @@ MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
 MAX_USER_ID = os.environ.get("MAX_USER_ID", "").strip()
 MAX_API_BASE = (os.environ.get("MAX_API_BASE") or "https://platform-api.max.ru").strip().rstrip("/")
 STATE_FILE = os.environ.get("STATE_FILE", "state.json")
+EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
 
 
@@ -94,6 +99,12 @@ def max_send(text):
         resp.read()
 
 
+def max_get(path):
+    req = urllib.request.Request(MAX_API_BASE + path, headers={"Authorization": MAX_TOKEN})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        return json.loads(resp.read())
+
+
 def max_whoami():
     try:
         data = max_get("/updates?update_types=message_created,bot_started&limit=20")
@@ -109,12 +120,6 @@ def max_whoami():
             print(f"ПИСАЛ БОТУ: user_id={uid}  имя={sender.get('name') or sender.get('username') or '?'}")
     if not found:
         print("Никто ещё не писал боту. Открой чат со своим ботом, нажми 'Начать', потом запусти whoami снова.")
-
-
-def max_get(path):
-    req = urllib.request.Request(MAX_API_BASE + path, headers={"Authorization": MAX_TOKEN})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return json.loads(resp.read())
 
 
 # ---------------- общий диспетчер ----------------
@@ -163,9 +168,110 @@ def whoami():
 def local_time(ts):
     try:
         from zoneinfo import ZoneInfo
-        return time.strftime("%H:%M", time.localtime(ts, ZoneInfo("Europe/Moscow")))
+        return time.strftime("%d.%m %H:%M", time.localtime(ts, ZoneInfo("Europe/Moscow")))
     except Exception:
-        return time.strftime("%H:%M", time.gmtime(ts + 3 * 3600))
+        return time.strftime("%d.%m %H:%M", time.gmtime(ts + 3 * 3600))
+
+
+# ---------------- журнал событий ----------------
+
+def append_event(kind, mins=None, reason=""):
+    """Добавить строку в events.log: <время> <UP|DOWN|START> [минуты] [причина]"""
+    ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    parts = [ts, kind]
+    if mins is not None:
+        parts.append(str(mins))
+    if reason:
+        parts.append(reason.replace(" ", "_")[:60])
+    with open(EVENTS_FILE, "a", encoding="utf-8") as f:
+        f.write(" ".join(parts) + "\n")
+
+
+def _fmt_minutes(m):
+    m = int(m)
+    h, mm = divmod(m, 60)
+    if h:
+        return f"{h} ч {mm} мин"
+    return f"{mm} мин"
+
+
+# ---------------- недельный пульс ----------------
+
+def pulse():
+    """Отчёт за последние 7 дней: падения, суммарный и максимальный простой."""
+    now = datetime.now(timezone.utc)
+    window_start = now - timedelta(days=7)
+
+    events = []
+    if os.path.exists(EVENTS_FILE):
+        with open(EVENTS_FILE, encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) < 2:
+                    continue
+                try:
+                    ts = datetime.fromisoformat(parts[0])
+                except ValueError:
+                    continue
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                if ts < window_start:
+                    continue
+                events.append((ts, parts))
+
+    downs = []  # (минуты, момент восстановления)
+    for ts, parts in events:
+        if parts[1] == "UP":
+            try:
+                mins = int(parts[2]) if len(parts) > 2 else 0
+            except ValueError:
+                mins = 0
+            downs.append((mins, ts))
+
+    # незакрытый простой: дом может быть вниз прямо сейчас
+    ongoing = None
+    if os.path.exists(STATE_FILE):
+        try:
+            with open(STATE_FILE, encoding="utf-8") as f:
+                st = json.load(f)
+            if st.get("status") == "DOWN" and st.get("down_since"):
+                ds = st["down_since"]
+                if ds > window_start.timestamp():
+                    ongoing = int((now.timestamp() - ds) / 60)
+        except Exception:
+            pass
+
+    if not downs and not ongoing:
+        text = (f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
+                f"{local_time(now.timestamp())[:5]}): ни одного падения. "
+                f"Дом был в сети 100% времени.")
+    else:
+        total = sum(m for m, _ in downs) + (ongoing or 0)
+        days_pct = 100.0 - 100.0 * total / (7 * 24 * 60)
+        parts = [f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
+                 f"{local_time(now.timestamp())[:5]}):",
+                 f"• Падений: {len(downs) + (1 if ongoing else 0)}",
+                 f"• Суммарный простой: {_fmt_minutes(total)} (в сети {max(0, round(days_pct))}% времени)"]
+        if downs:
+            worst_mins, worst_ts = max(downs)
+            parts.append(f"• Самый долгий: {_fmt_minutes(worst_mins)} — {local_time(worst_ts.timestamp())[:5]}")
+        listing = "; ".join(f"{local_time(ts.timestamp())[:5]} — {_fmt_minutes(m)}" for m, ts in sorted(downs))
+        if listing:
+            parts.append(f"• Перечень: {listing}")
+        if ongoing:
+            parts.append(f"• ⚠️ Падение продолжается прямо сейчас: {_fmt_minutes(ongoing)} (с {local_time(int(window_start.timestamp()))}).")
+        text = "\n".join(parts)
+
+    print(text)
+
+    # отчёт в репозиторий: и история, и защита от 60-дневной приостановки Actions
+    os.makedirs("reports", exist_ok=True)
+    fname = f"reports/pulse-{now.strftime('%Y-%m-%d')}.md"
+    with open(fname, "w", encoding="utf-8") as f:
+        f.write(f"# Пульс {local_time(now.timestamp())[:5]}\n\n```\n{text}\n```\n")
+    print(f"Отчёт сохранён: {fname}")
+
+    send(text)
 
 
 def _recipient_ok(value):
@@ -177,12 +283,14 @@ def _recipient_ok(value):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("whoami", "test"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("whoami", "test", "pulse"):
         if sys.argv[1] == "test":
             if not channel():
                 print("Канал не задан — заполните токены в секретах")
                 return
             send("🔔 Тест вахтёра: связь с GitHub есть, канал уведомлений работает. Дом на связи.")
+        elif sys.argv[1] == "pulse":
+            pulse()
         else:
             whoami()
         return
@@ -221,16 +329,19 @@ def main():
             send(f"👋 Вахтёр запущен. Дом сейчас НЕдоступен ({info}).")
         state = {"status": "UP" if alive else "DOWN",
                  "down_since": None if alive else now_ts}
+        append_event("START", reason=info)
     elif alive:
         if prev_status == "DOWN" and down_since:
             mins = max(1, (now_ts - down_since) // 60)
             send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
                  f"(с {local_time(down_since)}).")
+            append_event("UP", mins=mins)
         state = {"status": "UP", "down_since": None}
     else:
         if prev_status != "DOWN":
             send(f"🚨 Дом недоступен в {local_time(now_ts)}: {WATCH_URL} не отвечает ({info}).")
             state = {"status": "DOWN", "down_since": now_ts}
+            append_event("DOWN", reason=info)
         # если и так был DOWN — ничего не шлём, не спамим
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
