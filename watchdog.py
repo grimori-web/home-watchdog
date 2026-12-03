@@ -401,13 +401,16 @@ def main():
             send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
                  f"(с {local_time(down_since)}).")
             append_event("UP", mins=mins)
-        state = {"status": "UP", "down_since": None}
+        # обновляем поля, не стирая световые (light_state/light_checks/light_off_since)
+        state["status"] = "UP"
+        state["down_since"] = None
     else:
         if prev_status != "DOWN":
             send(f"🚨 Дом недоступен в {local_time(now_ts)}: {WATCH_URL} не отвечает ({info}).")
-            state = {"status": "DOWN", "down_since": now_ts}
             append_event("DOWN", reason=info)
-        # если и так был DOWN — ничего не шлём, не спамим
+        # обновляем поля, не стирая световые
+        state["status"] = "DOWN"
+        state["down_since"] = state.get("down_since") or now_ts
 
     # --- датчик света (работает только когда дом жив) ---
     if alive:
