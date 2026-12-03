@@ -424,6 +424,7 @@ def main():
             else:
                 checks = state.get("light_checks", 0) + 1
                 state["light_checks"] = checks
+                print(f"Счётчик света: {checks}/{LIGHT_THRESHOLD}")
                 if checks >= LIGHT_THRESHOLD:
                     state["light_state"] = "OFF"
                     state["light_off_since"] = state.get("light_off_since") or now_ts
