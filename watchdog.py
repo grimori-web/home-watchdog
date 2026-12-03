@@ -180,8 +180,10 @@ def main():
     alive, info = check_home()
     now_ts = int(time.time())
 
-    if not channel():
-        # первый запуск: подсказываем свой chat_id/user_id
+    ch = channel()
+    recipient_ok = bool(TELEGRAM_CHAT_ID) if ch == "telegram" else bool(MAX_USER_ID)
+    if ch and not recipient_ok:
+        # первый запуск: подсказываем свой chat_id/user_id, чтобы вписать в секреты
         print(f"Сейчас дом: {'в сети' if alive else 'НЕдоступен'} ({info})")
         whoami()
         return
