@@ -287,26 +287,52 @@ def pulse():
     send(text)
 
 
-# ---------------- датчик света (список клиентов Keenetic по SSH) ----------------
+# ---------------- датчик света (список клиентов через HTTPS RCI API) ----------------
 
 def get_clients():
-    """Вернуть список живых Wi-Fi-подключений (show associations)."""
-    # нормализуем адрес: убираем схему, путь, порт — SSH нужен чистый hostname
+    """Живые Wi-Fi-подключения через RCI API по HTTPS (тот же канал, что и у базовой проверки).
+    SSH через облачный релей KeenDNS не проксируется, поэтому опираемся на HTTPS."""
     raw = KEEN_HOST or WATCH_URL
     host = raw.split("//", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip()
     if not host:
         raise ValueError("не задан адрес роутера (KEEN_HOST/WATCH_URL)")
-    import paramiko
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    client.connect(host, port=22, username=KEEN_SSH_USER, password=KEEN_SSH_PASS,
-                   timeout=TIMEOUT, look_for_keys=False, allow_agent=False)
-    try:
-        # show associations = живые клиенты Wi-Fi (в отличие от show ip hotspot — реестра)
-        stdin, stdout, stderr = client.exec_command("show associations", timeout=TIMEOUT)
-        return stdout.read().decode("utf-8", "replace")
-    finally:
-        client.close()
+    import urllib.request, urllib.error, base64
+    token = base64.b64encode(f"{KEEN_SSH_USER}:{KEEN_SSH_PASS}".encode()).decode()
+    last_err = None
+    for path in ("/rci/show/associations", "/rci/show/ip/hotspot/host"):
+        req = urllib.request.Request(
+            f"https://{host}{path}",
+            headers={"Authorization": f"Basic {token}", "User-Agent": "watchdog/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                body = resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise PermissionError("401: пара логин/пароль не принята RCI") from e
+            last_err = f"HTTP {e.code} на {path}"
+            continue
+        except Exception as e:
+            last_err = f"{type(e).__name__} на {path}"
+            continue
+        try:
+            data = json.loads(body)
+        except Exception:
+            last_err = f"ответ не JSON ({path})"
+            continue
+        if not isinstance(data, list):
+            last_err = f"неожиданный формат ({path})"
+            continue
+        macs = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            mac = str(item.get("mac", "")).lower().replace("-", ":")
+            link = str(item.get("link", "")).lower()
+            if mac and link != "down":
+                macs.append(mac)
+        if macs or path.endswith("associations"):
+            return " ".join(macs)
+    raise RuntimeError(f"RCI не дал список клиентов ({last_err})")
 
 
 import re
@@ -322,7 +348,7 @@ def check_light():
     try:
         out = get_clients().lower()
     except Exception as e:
-        print("SSH-проверка пропущена:", str(e)[:120])
+        print("Проверка света пропущена:", str(e)[:120])
         return None
     names, macs = [], []
     for d in LIGHT_DEVICES.split(","):
