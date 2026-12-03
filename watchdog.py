@@ -23,8 +23,8 @@
     EVENTS_FILE  — журнал событий (events.log)
 
     --- слой «датчик света» (необязательно) ---
-    KEEN_HOST    — адрес SSH роутера (по умолчанию = домен из WATCH_URL)
-    KEEN_SSH_USER / KEEN_SSH_PASS — доступ к роутеру по SSH
+    KEEN_HOST    — адрес роутера (по умолчанию = домен из WATCH_URL)
+    KEEN_SSH_USER / KEEN_SSH_PASS — логин и пароль админа роутера (используются для HTTPS RCI)
     LIGHT_DEVICES — светозависимые устройства через запятую, например:
                    Yandex-Station3
                    Логика: роутер жив, но светозависимых нет в списке клиентов
@@ -291,31 +291,58 @@ def pulse():
 
 def get_clients():
     """Живые Wi-Fi-подключения через RCI API по HTTPS (тот же канал, что и у базовой проверки).
-    SSH через облачный релей KeenDNS не проксируется, поэтому опираемся на HTTPS."""
+    SSH через облачный релей KeenDNS не проксируется, поэтому опираемся на HTTPS.
+    Авторизация: GET /auth (X-NDM-Challenge/X-NDM-Realm) -> POST /auth с sha256(challenge+md5(login:realm:password)).
+    """
     raw = KEEN_HOST or WATCH_URL
     host = raw.split("//", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip()
     if not host:
         raise ValueError("не задан адрес роутера (KEEN_HOST/WATCH_URL)")
-    import urllib.request, urllib.error, base64
-    token = base64.b64encode(f"{KEEN_SSH_USER}:{KEEN_SSH_PASS}".encode()).decode()
+    import urllib.request, urllib.error, http.cookiejar, hashlib
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+    def http_call(method, path, data=None, ctype=None, tries=2):
+        last = None
+        for _ in range(tries):
+            try:
+                req = urllib.request.Request(f"https://{host}{path}", data=data, method=method)
+                if ctype:
+                    req.add_header("Content-Type", ctype)
+                with opener.open(req, timeout=TIMEOUT) as resp:
+                    return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
+            except Exception as e:
+                last = e
+                time.sleep(4)
+        raise ConnectionError(f"{path}: {type(last).__name__}: {last}")
+
+    st, hdr, _ = http_call("GET", "/auth")
+    challenge = hdr.get("X-NDM-Challenge", "")
+    realm = hdr.get("X-NDM-Realm", "")
+    if st != 200:  # 200 = уже авторизованы; иначе входим
+        if st != 401:
+            raise ConnectionError(f"/auth ответил {st}")
+        md5_hex = hashlib.md5(f"{KEEN_SSH_USER}:{realm}:{KEEN_SSH_PASS}".encode()).hexdigest()
+        pw_hash = hashlib.sha256((challenge + md5_hex).encode()).hexdigest()
+        payload = json.dumps({"login": KEEN_SSH_USER, "password": pw_hash}).encode()
+        st2, _, _ = http_call("POST", "/auth", payload, "application/json")
+        if st2 != 200:
+            raise PermissionError(f"вход в роутер не удался (HTTP {st2}) — проверь KEEN_SSH_USER/KEEN_SSH_PASS")
+
     last_err = None
     for path in ("/rci/show/associations", "/rci/show/ip/hotspot/host"):
-        req = urllib.request.Request(
-            f"https://{host}{path}",
-            headers={"Authorization": f"Basic {token}", "User-Agent": "watchdog/1.0"})
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-                body = resp.read().decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            if e.code == 401:
-                raise PermissionError("401: пара логин/пароль не принята RCI") from e
-            last_err = f"HTTP {e.code} на {path}"
-            continue
+            st3, _, body3 = http_call("GET", path)
         except Exception as e:
-            last_err = f"{type(e).__name__} на {path}"
+            last_err = str(e)[:120]
+            continue
+        if st3 != 200:
+            last_err = f"HTTP {st3} на {path}"
             continue
         try:
-            data = json.loads(body)
+            data = json.loads(body3)
         except Exception:
             last_err = f"ответ не JSON ({path})"
             continue
