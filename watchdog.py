@@ -1,27 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Вахтёр дома: проверяет доступность сети (KeenDNS-адрес) и уведомляет в мессенджер.
+Вахтёр дома: проверяет доступность сети (KeenDNS) и классифицирует события.
 
-Каналы уведомлений (выбирается автоматически по заданным переменным):
+Уведомления (канал выбирается автоматически по заданным секретам):
     Telegram: TELEGRAM_TOKEN + TELEGRAM_CHAT_ID
     MAX:      MAX_TOKEN + MAX_USER_ID
 
 Режимы:
-    python watchdog.py          — обычная проверка (запускается по расписанию)
+    python watchdog.py          — обычная проверка (по расписанию, каждые 5 минут)
     python watchdog.py test     — тест доставки сообщения
     python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
     python watchdog.py pulse    — недельный отчёт: падения и простой за 7 дней
 
-Все настройки приходят из переменных окружения:
+Переменные окружения:
     WATCH_URL    — адрес дома (KeenDNS), например https://grimori.keenetic.pro
-    TELEGRAM_TOKEN  — токен бота из BotFather (секрет!)
+    TELEGRAM_TOKEN  — токен бота из BotFather
     TELEGRAM_CHAT_ID — твой chat_id в Telegram
-    MAX_TOKEN    — токен бота из MAX, если используешь MAX
-    MAX_USER_ID  — твой user_id в MAX, если используешь MAX
+    MAX_TOKEN / MAX_USER_ID — канал MAX (альтернатива)
     MAX_API_BASE — базовый адрес API MAX (по умолчанию platform-api.max.ru)
-    STATE_FILE   — файл состояния (по умолчанию state.json)
-    EVENTS_FILE  — журнал событий (по умолчанию events.log)
+    STATE_FILE   — файл состояния (state.json)
+    EVENTS_FILE  — журнал событий (events.log)
+
+    --- слой «датчик света» (необязательно) ---
+    KEEN_HOST    — адрес SSH роутера (по умолчанию = домен из WATCH_URL)
+    KEEN_SSH_USER / KEEN_SSH_PASS — доступ к роутеру по SSH
+    LIGHT_DEVICES — светозависимые устройства через запятую, например:
+                   Yandex-Station3
+                   Логика: роутер жив, но светозависимых нет в списке клиентов
+                   (3 проверки подряд = ~15 мин) → «свет отрублен, роутер на ИБП».
 """
 
 import json
@@ -41,6 +48,12 @@ MAX_API_BASE = (os.environ.get("MAX_API_BASE") or "https://platform-api.max.ru")
 STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
+
+KEEN_HOST = os.environ.get("KEEN_HOST", "").strip()
+KEEN_SSH_USER = os.environ.get("KEEN_SSH_USER", "").strip()
+KEEN_SSH_PASS = os.environ.get("KEEN_SSH_PASS", "").strip()
+LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
+LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
 
 
 def check_home():
@@ -176,7 +189,7 @@ def local_time(ts):
 # ---------------- журнал событий ----------------
 
 def append_event(kind, mins=None, reason=""):
-    """Добавить строку в events.log: <время> <UP|DOWN|START> [минуты] [причина]"""
+    """Добавить строку в events.log: <время> <UP|DOWN|START|LIGHT_ON|LIGHT_OFF> [минуты] [причина]"""
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
     parts = [ts, kind]
     if mins is not None:
@@ -259,7 +272,7 @@ def pulse():
         if listing:
             parts.append(f"• Перечень: {listing}")
         if ongoing:
-            parts.append(f"• ⚠️ Падение продолжается прямо сейчас: {_fmt_minutes(ongoing)} (с {local_time(int(window_start.timestamp()))}).")
+            parts.append(f"• ⚠️ Падение продолжается прямо сейчас: {_fmt_minutes(ongoing)}.")
         text = "\n".join(parts)
 
     print(text)
@@ -272,6 +285,38 @@ def pulse():
     print(f"Отчёт сохранён: {fname}")
 
     send(text)
+
+
+# ---------------- датчик света (список клиентов Keenetic по SSH) ----------------
+
+def get_clients():
+    """Вернуть вывод 'show ip hotspot host' с роутера по SSH."""
+    host = KEEN_HOST or WATCH_URL.replace("https://", "").replace("http://", "").strip("/")
+    import paramiko
+    client = paramiko.SSHClient()
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client.connect(host, port=22, username=KEEN_SSH_USER, password=KEEN_SSH_PASS,
+                   timeout=TIMEOUT, look_for_keys=False, allow_agent=False)
+    try:
+        stdin, stdout, stderr = client.exec_command("show ip hotspot host", timeout=TIMEOUT)
+        return stdout.read().decode("utf-8", "replace")
+    finally:
+        client.close()
+
+
+def check_light():
+    """None = проверка не настроена/не удалась; True/False = свет, по мнению датчика."""
+    if not (LIGHT_DEVICES and KEEN_SSH_USER and KEEN_SSH_PASS):
+        return None
+    try:
+        out = get_clients().lower()
+    except Exception as e:
+        print("SSH-проверка пропущена:", str(e)[:120])
+        return None
+    names = [d.strip().lower() for d in LIGHT_DEVICES.split(",") if d.strip()]
+    present = [n for n in names if n in out]
+    print(f"Датчик света: из {len(names)} светозависимых устройств в сети {len(present)}: {present or '—'}")
+    return len(present) > 0
 
 
 def _recipient_ok(value):
@@ -343,6 +388,30 @@ def main():
             state = {"status": "DOWN", "down_since": now_ts}
             append_event("DOWN", reason=info)
         # если и так был DOWN — ничего не шлём, не спамим
+
+    # --- датчик света (работает только когда дом жив) ---
+    if alive:
+        light_on = check_light()
+        if light_on is not None:
+            prev_light = state.get("light_state")
+            if light_on:
+                if prev_light == "OFF" and state.get("light_off_since"):
+                    mins = max(1, (now_ts - state["light_off_since"]) // 60)
+                    send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
+                         f"Всё восстановилось.")
+                    append_event("LIGHT_ON", mins=mins)
+                state.update(light_state="ON", light_checks=0, light_off_since=None)
+            else:
+                checks = state.get("light_checks", 0) + 1
+                state["light_checks"] = checks
+                if checks >= LIGHT_THRESHOLD:
+                    state["light_state"] = "OFF"
+                    state["light_off_since"] = state.get("light_off_since") or now_ts
+                    if prev_light != "OFF":
+                        send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые "
+                             f"устройства ({LIGHT_DEVICES}) не видны ~{LIGHT_THRESHOLD * 5} мин. "
+                             f"Сеть жива, отрезан только свет.")
+                        append_event("LIGHT_OFF", reason="router_on_ups")
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
