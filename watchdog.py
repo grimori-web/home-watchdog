@@ -169,8 +169,14 @@ def local_time(ts):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "whoami":
-        whoami()
+    if len(sys.argv) > 1 and sys.argv[1] in ("whoami", "test"):
+        if sys.argv[1] == "test":
+            if not channel():
+                print("Канал не задан — заполните токены в секретах")
+                return
+            send("🔔 Тест вахтёра: связь с GitHub есть, канал уведомлений работает. Дом на связи.")
+        else:
+            whoami()
         return
 
     if not WATCH_URL:
