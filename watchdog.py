@@ -57,18 +57,25 @@ LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверо�
 
 
 def check_home():
-    """Возвращает (жив_ли_дом, причина). Любой HTTP-ответ считается 'жив'."""
+    """Возвращает (жив_ли_дом, причина). Любой HTTP-ответ считается 'жив'.
+    Облачный релей KeenDNS зависает на рукопожатии примерно в 1 запросе из 5,
+    поэтому делаем несколько попыток, прежде чем объявлять DOWN."""
     if not WATCH_URL:
         return False, "WATCH_URL не задан"
-    try:
-        req = urllib.request.Request(WATCH_URL, headers={"User-Agent": "home-watchdog/1.0"})
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            return True, f"HTTP {resp.status}"
-    except urllib.error.HTTPError as e:
-        # Сервер ответил, даже если с ошибкой — сеть и роутер живы
-        return True, f"HTTP {e.code}"
-    except Exception as e:  # таймаут, DNS, отказ в соединении — всё это 'не жив'
-        return False, str(e)[:120]
+    last_err = None
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(WATCH_URL, headers={"User-Agent": "home-watchdog/1.0"})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                return True, f"HTTP {resp.status}"
+        except urllib.error.HTTPError as e:
+            # Сервер ответил, даже если с ошибкой — сеть и роутер живы
+            return True, f"HTTP {e.code}"
+        except Exception as e:  # таймаут, DNS, отказ в соединении
+            last_err = e
+            if attempt < 2:
+                time.sleep(4)
+    return False, str(last_err)[:120]
 
 
 # ---------------- канал: Telegram ----------------
