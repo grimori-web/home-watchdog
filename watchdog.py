@@ -290,7 +290,7 @@ def pulse():
 # ---------------- датчик света (список клиентов Keenetic по SSH) ----------------
 
 def get_clients():
-    """Вернуть вывод 'show ip hotspot host' с роутера по SSH."""
+    """Вернуть список живых Wi-Fi-подключений (show associations)."""
     # нормализуем адрес: убираем схему, путь, порт — SSH нужен чистый hostname
     raw = KEEN_HOST or WATCH_URL
     host = raw.split("//", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip()
@@ -302,7 +302,8 @@ def get_clients():
     client.connect(host, port=22, username=KEEN_SSH_USER, password=KEEN_SSH_PASS,
                    timeout=TIMEOUT, look_for_keys=False, allow_agent=False)
     try:
-        stdin, stdout, stderr = client.exec_command("show ip hotspot host", timeout=TIMEOUT)
+        # show associations = живые клиенты Wi-Fi (в отличие от show ip hotspot — реестра)
+        stdin, stdout, stderr = client.exec_command("show associations", timeout=TIMEOUT)
         return stdout.read().decode("utf-8", "replace")
     finally:
         client.close()
