@@ -30,9 +30,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Установка paramiko (для SSH к роутеру)
-        run: pip install paramiko
-
       - name: Проверка доступности дома
         env:
           WATCH_URL: ${{ secrets.WATCH_URL }}
