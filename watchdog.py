@@ -291,7 +291,11 @@ def pulse():
 
 def get_clients():
     """Вернуть вывод 'show ip hotspot host' с роутера по SSH."""
-    host = KEEN_HOST or WATCH_URL.replace("https://", "").replace("http://", "").strip("/")
+    # нормализуем адрес: убираем схему, путь, порт — SSH нужен чистый hostname
+    raw = KEEN_HOST or WATCH_URL
+    host = raw.split("//", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip()
+    if not host:
+        raise ValueError("не задан адрес роутера (KEEN_HOST/WATCH_URL)")
     import paramiko
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -304,6 +308,12 @@ def get_clients():
         client.close()
 
 
+import re
+
+def _looks_like_mac(s):
+    return bool(re.fullmatch(r"([0-9a-f]{2}[:-]){5}[0-9a-f]{2}", s.lower()))
+
+
 def check_light():
     """None = проверка не настроена/не удалась; True/False = свет, по мнению датчика."""
     if not (LIGHT_DEVICES and KEEN_SSH_USER and KEEN_SSH_PASS):
@@ -313,10 +323,19 @@ def check_light():
     except Exception as e:
         print("SSH-проверка пропущена:", str(e)[:120])
         return None
-    names = [d.strip().lower() for d in LIGHT_DEVICES.split(",") if d.strip()]
-    present = [n for n in names if n in out]
-    print(f"Датчик света: из {len(names)} светозависимых устройств в сети {len(present)}: {present or '—'}")
-    return len(present) > 0
+    names, macs = [], []
+    for d in LIGHT_DEVICES.split(","):
+        d = d.strip()
+        if not d:
+            continue
+        if _looks_like_mac(d):
+            macs.append(d.lower().replace("-", ":"))
+        else:
+            names.append(d.lower())
+    out_norm = out.replace("-", ":")  # MAC может прийти с дефисами вместо двоеточий
+    matched = [n for n in names if n in out] + [m for m in macs if m in out_norm]
+    print(f"Датчик света: из {len(names) + len(macs)} светозависимых устройств в сети {len(matched)}: {matched or '—'}")
+    return len(matched) > 0
 
 
 def _recipient_ok(value):
