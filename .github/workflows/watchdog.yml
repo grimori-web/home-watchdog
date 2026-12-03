@@ -6,6 +6,11 @@ on:
     - cron: "*/5 * * * *"
   # запуск вручную из вкладки Actions — для настройки и тестов
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Пусто = обычная проверка; test = тест отправки в мессенджер; whoami = поиск chat_id"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -30,13 +35,13 @@ jobs:
           WATCH_URL: ${{ secrets.WATCH_URL }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python watchdog.py
+        run: python watchdog.py ${{ github.event.inputs.mode }}
 
       - name: Сохранить состояние
         run: |
           git config user.name "watchdog"
           git config user.email "watchdog@users.noreply.github.com"
-          git add state.json
+          git add -A
           if git diff --cached --quiet; then
             echo "Состояние не изменилось"
           else
