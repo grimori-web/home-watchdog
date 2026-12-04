@@ -71,9 +71,9 @@ HOME_STATE_FILE = os.environ.get("HOME_STATE_FILE", "home-state.json")
 HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "12"))  # свежесть самопроверки: пуш каждые 5 мин, протухшим считаем старше 12
 
 
-def home_self_ok():
-    """True/False/None: жив ли дом-адрес по мнению самого роутера (home-state.json).
-    None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл) — аларм НЕ подавляем."""
+def home_state():
+    """dict или None: свежий (≤ HOME_STALE_MIN мин) home-state.json от роутера.
+    None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл)."""
     try:
         req = urllib.request.Request(
             f"https://api.github.com/repos/{GH_REPO}/contents/{HOME_STATE_FILE}",
@@ -84,9 +84,18 @@ def home_self_ok():
         age = int(time.time()) - int(payload.get("ts") or 0)
         if age > HOME_STALE_MIN * 60:
             return None
-        return bool(payload.get("self_ok"))
+        return payload
     except Exception:
         return None
+
+
+def home_self_ok():
+    """True/False/None: жив ли дом-адрес по мнению самого роутера (home-state.json).
+    None = данных нет или протухли — аларм НЕ подавляем."""
+    hs = home_state()
+    if hs is None:
+        return None
+    return bool(hs.get("self_ok"))
 
 
 def check_home():
@@ -502,9 +511,21 @@ def get_clients():
                 continue
             mac = str(item.get("mac", "")).lower().replace("-", ":")
             link = str(item.get("link", "")).lower()
-            if mac and link != "down":
-                macs.append(mac)
-        if macs or path.endswith("associations"):
+            if not mac:
+                continue
+            if path.endswith("hotspot/host"):
+                # таблица известных хостов = DHCP-кэш: записи живут часами после отключения.
+                # Считаем «живым» только тот хост, у которого линия явно up.
+                if link != "up":
+                    continue
+            elif link == "down":
+                continue
+            macs.append(mac)
+        if path.endswith("associations"):
+            print(f"RCI: список ассоциаций получен, клиентов: {len(macs)}")
+            return " ".join(macs)
+        if macs:
+            print(f"RCI: ассоциации недоступны, взят список известнх хостов (кэш), живых: {len(macs)}")
             return " ".join(macs)
     raise RuntimeError(f"RCI не дал список клиентов ({last_err})")
 
@@ -678,6 +699,15 @@ def main():
     # --- датчик света (работает только когда дом жив) ---
     if alive:
         light_on = check_light()
+        light_src = "RCI"
+        if light_on is None:
+            # RCI недоступен (окно пути у релея) — берём локальное мнение роутера:
+            # wake-report определяет свет ndmq'ом изнутри и пушит в home-state.json
+            hs = home_state()
+            if hs is not None and hs.get("light") in ("on", "off"):
+                light_on = (hs.get("light") == "on")
+                light_src = "роутер (home-state)"
+                print("RCI недоступен — свет взят из самопроверки роутера.")
         if light_on is not None:
             prev_light = state.get("light_state")
             if light_on:
@@ -690,7 +720,7 @@ def main():
             else:
                 checks = state.get("light_checks", 0) + 1
                 state["light_checks"] = checks
-                print(f"Счётчик света: {checks}/{LIGHT_THRESHOLD}")
+                print(f"Счётчик света ({light_src}): {checks}/{LIGHT_THRESHOLD}")
                 if checks >= LIGHT_THRESHOLD:
                     state["light_state"] = "OFF"
                     state["light_off_since"] = state.get("light_off_since") or now_ts
