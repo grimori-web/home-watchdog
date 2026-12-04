@@ -30,6 +30,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      # подстраховка от наложившихся запусков: подтягиваем свежайший main,
+      # чтобы проверка работала с актуальным state.json
+      - name: Подтянуть свежайшее состояние
+        run: git pull --rebase origin main
+
       - name: Проверка доступности дома
         env:
           WATCH_URL: ${{ secrets.WATCH_URL }}
@@ -48,7 +53,22 @@ jobs:
           git add -A
           if git diff --cached --quiet; then
             echo "Состояние не изменилось"
-          else
-            git commit -m "watchdog: обновление состояния"
-            git push
+            exit 0
+          fi
+          git commit -m "watchdog: обновление состояния"
+          sent=""
+          for i in 1 2 3; do
+            if git push; then
+              echo "Состояние отправлено (попытка $i)"
+              sent=yes
+              break
+            fi
+            echo "push отклонён, перебазируем на свежий main (попытка $i)"
+            git pull --rebase -X ours origin main || { git rebase --abort; git reset --hard origin/main; }
+            git add -A
+            git commit -m "watchdog: обновление состояния" || true
+          done
+          if [ -z "$sent" ]; then
+            echo "Не удалось отправить состояние за 3 попытки — следующий запуск запишет заново"
+            exit 1
           fi
