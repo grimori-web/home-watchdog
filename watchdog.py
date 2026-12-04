@@ -69,24 +69,35 @@ FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "4"))  # неудачны�
 # аларм НЕ отправляем (философия пользователя: роутер работает — пушей нет).
 HOME_STATE_FILE = os.environ.get("HOME_STATE_FILE", "home-state.json")
 HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "12"))  # свежесть самопроверки: пуш каждые 5 мин, протухшим считаем старше 12
+# Dead man's switch для отчётов самого роутера: если home-state.json появился (wake-report
+# установлен) и перестал обновляться на HB_STALE_MIN минут — значит умер канал отчётов
+# (роутер, сеть или Entware-крон). Предупреждаем один раз, повтор — после восстановления.
+HB_STALE_MIN = int(os.environ.get("HB_STALE_MIN", "30"))
 
 
-def home_state():
-    """dict или None: свежий (≤ HOME_STALE_MIN мин) home-state.json от роутера.
-    None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл)."""
+def home_state_raw():
+    """dict или None: home-state.json как есть, без проверки свежести (для heartbeat)."""
     try:
         req = urllib.request.Request(
             f"https://api.github.com/repos/{GH_REPO}/contents/{HOME_STATE_FILE}",
             headers={"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read())
-        payload = json.loads(base64.b64decode(data["content"]))
-        age = int(time.time()) - int(payload.get("ts") or 0)
-        if age > HOME_STALE_MIN * 60:
-            return None
-        return payload
+        return json.loads(base64.b64decode(data["content"]))
     except Exception:
         return None
+
+
+def home_state():
+    """dict или None: свежий (≤ HOME_STALE_MIN мин) home-state.json от роутера.
+    None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл)."""
+    payload = home_state_raw()
+    if payload is None:
+        return None
+    age = int(time.time()) - int(payload.get("ts") or 0)
+    if age > HOME_STALE_MIN * 60:
+        return None
+    return payload
 
 
 def home_self_ok():
@@ -722,6 +733,28 @@ def main():
                              f"устройства ({devices_label()}) не видны ~{LIGHT_THRESHOLD * 5} мин. "
                              f"Сеть жива, отрезан только свет.")
                         append_event("LIGHT_OFF", reason="router_on_ups")
+
+    # --- heartbeat: жив ли канал отчётов самого роутера (home-state.json) ---
+    # Активен только когда wake-report установлен и файл есть. Если дом мёртв (DOWN
+    # уже объявлен) — дублировать пуши не нужно, факт пишем в журнал молча.
+    if alive:
+        hs_raw = home_state_raw()
+        if hs_raw is None:
+            state["hb_warned"] = False   # файла нет — контроль неактивен (wake-report не установлен)
+        else:
+            hb_age = max(0, (now_ts - int(hs_raw.get("ts") or 0)) // 60)
+            if hb_age > HB_STALE_MIN:
+                if not state.get("hb_warned"):
+                    append_event("HB_STALE", mins=hb_age)
+                    if state.get("status") != "DOWN":
+                        send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
+                             f"(сеть дома или крон wake-report?).")
+                    state["hb_warned"] = True
+            else:
+                if state.get("hb_warned"):
+                    send("🔄 Роутер снова отчитывается (самопроверка свежая).")
+                    append_event("HB_OK")
+                state["hb_warned"] = False
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
