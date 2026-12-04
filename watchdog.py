@@ -59,7 +59,7 @@ LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
 DEVICES_FILE = os.environ.get("DEVICES_FILE", "devices.json")   # MAC → человеческое имя устройства
 PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
-FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "3"))  # неудачных проверок ПОДРЯД (в разных запусках) до тревоги
+FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "4"))  # неудачных проверок ПОДРЯД до тревоги; поднято с 3 (04.12): 4 окна SSL по 8/8/13/19 мин за один день — порог 4 отсеивает мелочь, реальный простой дома проходит и через 5+
 
 
 def check_home():
