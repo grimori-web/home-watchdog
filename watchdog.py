@@ -57,6 +57,8 @@ KEEN_SSH_USER = os.environ.get("KEEN_SSH_USER", "").strip()
 KEEN_SSH_PASS = os.environ.get("KEEN_SSH_PASS", "").strip()
 LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
+DEVICES_FILE = os.environ.get("DEVICES_FILE", "devices.json")   # MAC → человеческое имя устройства
+PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
 FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "3"))  # неудачных проверок ПОДРЯД (в разных запусках) до тревоги
 
 
@@ -80,6 +82,23 @@ def check_home():
             if attempt < 2:
                 time.sleep(4)
     return False, str(last_err)[:120]
+
+
+def classify_cause(reason, light_state):
+    """Первичная классификация причины недоступности (снаружи мы не всё можем узнать).
+
+    питание — светозависимые устройства отрублены (возможно, сел ИБП или выключен автомат);
+    релей   — зависание TLS на облачном релейе KeenDNS (характерные окна);
+    канал   — сеть недостижима целиком (провайдер, DNS);
+    сеть    — прочее, уточнить нечем."""
+    if light_state == "OFF":
+        return "питание"
+    r = (reason or "").lower()
+    if "handshake" in r or "ssl" in r:
+        return "релей"
+    if "unreachable" in r or "name or service" in r or "temporary failure" in r:
+        return "канал"
+    return "сеть"
 
 
 # ---------------- канал: Telegram ----------------
@@ -199,14 +218,16 @@ def local_time(ts):
 
 # ---------------- журнал событий ----------------
 
-def append_event(kind, mins=None, reason=""):
-    """Добавить строку в events.log: <время> <UP|DOWN|START|LIGHT_ON|LIGHT_OFF> [минуты] [причина]"""
+def append_event(kind, mins=None, reason="", cause=""):
+    """Добавить строку в events.log: <время> <UP|DOWN|START|LIGHT_ON|LIGHT_OFF|BLIP> [минуты] [причина] [класс]"""
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
     parts = [ts, kind]
     if mins is not None:
         parts.append(str(mins))
     if reason:
         parts.append(reason.replace(" ", "_")[:60])
+    if cause:
+        parts.append(cause)
     with open(EVENTS_FILE, "a", encoding="utf-8") as f:
         f.write(" ".join(parts) + "\n")
 
@@ -222,7 +243,8 @@ def _fmt_minutes(m):
 # ---------------- недельный пульс ----------------
 
 def pulse():
-    """Недельный отчёт: сеть (падения/простой), свет (отключения) и мигания релея."""
+    """Недельный отчёт: сеть (падения с причинами), свет и мигания релея.
+    В воскресенье (или с env PULSE_ROTATE=1) — архивация недели в archive/ и чистый лист events.log."""
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(days=7)
 
@@ -249,11 +271,14 @@ def pulse():
         except ValueError:
             return 0
 
-    # --- сеть: закрытые падения ---
-    downs = [(_mins(parts), ts) for ts, parts in events if parts[1] == "UP"]
+    def _cause(parts, default=""):
+        return parts[3] if len(parts) > 3 else default
 
-    # --- окна света (для связи с падениями и подсчёта) ---
-    light_windows = []  # (start, end|None)
+    downs = [(_mins(parts), ts, _cause(parts)) for ts, parts in events if parts[1] == "UP"]
+    lights = [(_mins(parts), ts) for ts, parts in events if parts[1] == "LIGHT_ON"]
+    blips = [(_mins(parts), _cause(parts), ts) for ts, parts in events if parts[1] == "BLIP"]
+
+    light_windows = []
     last_off = None
     for ts, parts in events:
         if parts[1] == "LIGHT_OFF":
@@ -270,12 +295,9 @@ def pulse():
                 return True
         return False
 
-    lights = [(_mins(parts), ts) for ts, parts in events if parts[1] == "LIGHT_ON"]
-    blips = [(_mins(parts), ts) for ts, parts in events if parts[1] == "BLIP"]
-
-    # --- незакрытые простаивания из state.json ---
     net_ongoing = None
     light_ongoing = None
+    ongoing_cause = ""
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE, encoding="utf-8") as f:
@@ -284,12 +306,17 @@ def pulse():
                 ds = st["down_since"]
                 if ds > window_start.timestamp():
                     net_ongoing = int((now.timestamp() - ds) / 60)
+                    ongoing_cause = st.get("last_cause", "") or "сеть"
             if st.get("light_state") == "OFF" and st.get("light_off_since"):
                 ls = st["light_off_since"]
                 if ls > window_start.timestamp():
                     light_ongoing = int((now.timestamp() - ls) / 60)
         except Exception:
             pass
+
+    total_net = sum(m for m, _, _ in downs) + (net_ongoing or 0)
+    total_light = sum(m for m, _ in lights) + (light_ongoing or 0)
+    total_blip = sum(m for m, _, _ in blips)
 
     header = (f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
               f"{local_time(now.timestamp())[:5]})")
@@ -298,30 +325,76 @@ def pulse():
         text = f"{header}: дом и свет за неделю без происшествий. Сеть в порядке 100% времени."
     else:
         parts = [header]
-        total_net = sum(m for m, _ in downs) + (net_ongoing or 0)
         parts.append(f"• Сеть: падений {len(downs) + (1 if net_ongoing else 0)}, "
                      f"простой {_fmt_minutes(total_net)} "
                      f"(в сети {max(0, round(100 - 100 * total_net / (7 * 24 * 60)))}% времени)")
         if downs:
-            worst_mins, worst_ts = max(downs)
-            parts.append(f"• Самый долгий простой: {_fmt_minutes(worst_mins)} — {local_time(worst_ts.timestamp())[:5]}")
+            worst = max(downs, key=lambda x: x[0])
+            extra = f" ({worst[2]})" if worst[2] else ""
+            parts.append(f"• Самый долгий простой: {_fmt_minutes(worst[0])} — "
+                         f"{local_time(worst[1].timestamp())[:5]}{extra}")
         listing = "; ".join(
-            f"{local_time(ts.timestamp())[:5]} ({_fmt_minutes(m)}{', вероятно свет' if in_light(ts) else ''})"
-            for m, ts in sorted(downs))
+            f"{local_time(ts.timestamp())[:5]} ({_fmt_minutes(m)}"
+            + (f", {c}" if c else "")
+            + (f", вероятно свет" if not c and in_light(ts) else "") + ")"
+            for m, ts, c in sorted(downs, key=lambda x: x[1]))
         if listing:
             parts.append(f"• Перечень падений: {listing}")
         if net_ongoing:
-            parts.append(f"• ⚠️ Падение сети продолжается прямо сейчас: {_fmt_minutes(net_ongoing)}.")
-        total_light = sum(m for m, _ in lights) + (light_ongoing or 0)
+            parts.append(f"• ⚠️ Падение сети продолжается прямо сейчас: {_fmt_minutes(net_ongoing)}"
+                         + (f", причина: {ongoing_cause}" if ongoing_cause else "") + ".")
         if lights or light_ongoing:
             parts.append(f"• Свет: отключений {len(lights) + (1 if light_ongoing else 0)}, "
                          f"суммарно без света {_fmt_minutes(total_light)}")
         if blips:
-            total_blip = sum(m for m, _ in blips)
             parts.append(f"• Мигания релея: {len(blips)} (суммарно {_fmt_minutes(total_blip)}) — "
                          f"короткие сбои пути GitHub→релей, тревоги не поднимались")
         text = "\n".join(parts)
 
+    # --- воскресная ротация: неделя уходит в archive/, events.log очищается ---
+    month_note = ""
+    rotate = PULSE_ROTATE or now.weekday() == 6
+    if rotate:
+        week_key = window_start.strftime("%Y-%m-%d")
+        os.makedirs("archive", exist_ok=True)
+        month = now.strftime("%Y-%m")
+        jpath = f"archive/month-{month}.json"
+        try:
+            with open(jpath, encoding="utf-8") as f:
+                totals = json.load(f)
+        except Exception:
+            totals = {}
+        if week_key not in totals.get("weeks", []):
+            totals["weeks"] = totals.get("weeks", []) + [week_key]
+            totals["net_mins"] = int(totals.get("net_mins", 0)) + total_net
+            totals["net_outages"] = int(totals.get("net_outages", 0)) + len(downs) + (1 if net_ongoing else 0)
+            totals["light_mins"] = int(totals.get("light_mins", 0)) + total_light
+            totals["light_outages"] = int(totals.get("light_outages", 0)) + len(lights) + (1 if light_ongoing else 0)
+            totals["blips"] = int(totals.get("blips", 0)) + len(blips)
+            totals["blip_mins"] = int(totals.get("blip_mins", 0)) + total_blip
+            with open(jpath, "w", encoding="utf-8") as f:
+                json.dump(totals, f, ensure_ascii=False)
+            mpath = f"archive/month-{month}.md"
+            block = (f"## Неделя {week_key} — {now.strftime('%Y-%m-%d')}\n"
+                     f"- Сеть: падений {len(downs) + (1 if net_ongoing else 0)}, "
+                     f"простой {_fmt_minutes(total_net)}\n"
+                     f"- Свет: отключений {len(lights) + (1 if light_ongoing else 0)}, "
+                     f"без света {_fmt_minutes(total_light)}\n"
+                     f"- Миганий: {len(blips)} ({_fmt_minutes(total_blip)})\n\n")
+            with open(mpath, "a", encoding="utf-8") as f:
+                if not os.path.exists(mpath) or os.path.getsize(mpath) == 0:
+                    f.write("# Показания работы за месяц\n\n")
+                f.write(block)
+            month_note = (f"\n\n🗓 За месяц: простой {_fmt_minutes(totals['net_mins'])}, "
+                          f"без света {_fmt_minutes(totals['light_mins'])}, "
+                          f"миганий {totals['blips']}. Неделя ушла в archive/ — журнал обнулён.")
+            if os.path.exists(EVENTS_FILE):
+                open(EVENTS_FILE, "w", encoding="utf-8").close()
+            print("Ротация: неделя заархивирована, events.log очищен.")
+        else:
+            print("Ротация: эта неделя уже заархивирована, повтор пропущен.")
+
+    text += month_note
     print(text)
 
     # отчёт в репозиторий: и история, и защита от 60-дневной приостановки Actions
@@ -424,6 +497,11 @@ def check_light():
     except Exception as e:
         print("Проверка света пропущена:", str(e)[:120])
         return None
+    try:
+        with open(DEVICES_FILE, encoding="utf-8") as f:
+            names_map = {str(k).lower(): str(v) for k, v in json.load(f).items()}
+    except Exception:
+        names_map = {}
     names, macs = [], []
     for d in LIGHT_DEVICES.split(","):
         d = d.strip()
@@ -435,8 +513,20 @@ def check_light():
             names.append(d.lower())
     out_norm = out.replace("-", ":")  # MAC может прийти с дефисами вместо двоеточий
     matched = [n for n in names if n in out] + [m for m in macs if m in out_norm]
-    print(f"Датчик света: из {len(names) + len(macs)} светозависимых устройств в сети {len(matched)}: {matched or '—'}")
+    pretty = [names_map.get(x, x) for x in matched]
+    print(f"Датчик света: из {len(names) + len(macs)} светозависимых устройств в сети {len(matched)}: "
+          f"{', '.join(pretty) or '—'}")
     return len(matched) > 0
+
+
+def devices_label():
+    """Человекочитаемые имена светозависимых устройств (или MAC'и, если карты нет)."""
+    try:
+        with open(DEVICES_FILE, encoding="utf-8") as f:
+            m = json.load(f)
+        return ", ".join(str(v) for v in m.values()) or LIGHT_DEVICES
+    except Exception:
+        return LIGHT_DEVICES
 
 
 def _recipient_ok(value):
@@ -504,11 +594,12 @@ def main():
             mins = max(1, (now_ts - down_since) // 60)
             send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
                  f"(с {local_time(down_since)}).")
-            append_event("UP", mins=mins)
+            append_event("UP", mins=mins, cause=state.get("last_cause", ""))
         elif fail_count > 0:
             # сбой был, но до тревоги не дотянул — «мигание» транспорта, без тревоги
             blip = max(1, (now_ts - (first_fail_ts or now_ts)) // 60)
-            append_event("BLIP", mins=blip, reason=str(state.get("last_fail_reason", "")))
+            append_event("BLIP", mins=blip, reason=str(state.get("last_fail_reason", "")),
+                         cause=state.get("last_cause", ""))
             print(f"Мигание закрылось без тревоги: серия ~{blip} мин (счётчик был {fail_count}/{FAIL_THRESHOLD}).")
         # обновляем поля, не стирая световые (light_state/light_checks/light_off_since)
         state["status"] = "UP"
@@ -517,6 +608,10 @@ def main():
     else:
         fail_count += 1
         first_fail_ts = first_fail_ts or now_ts
+        if fail_count == 1 or not state.get("last_cause"):
+            # классификация причины: свет — по последнему известному состоянию датчика,
+            # остальное — по тексту ошибки (снаружи точнее не узнать)
+            state["last_cause"] = classify_cause(info, state.get("light_state"))
         if prev_status == "DOWN":
             # тревога уже объявлена: фиксируем продолжение простоя
             state["down_since"] = down_since or first_fail_ts
@@ -525,7 +620,7 @@ def main():
         elif fail_count >= FAIL_THRESHOLD:
             send(f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
                  f"Неудачных проверок подряд: {fail_count}.")
-            append_event("DOWN", reason=info)
+            append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
             state["status"] = "DOWN"
             state["down_since"] = first_fail_ts
         else:
@@ -558,7 +653,7 @@ def main():
                     state["light_off_since"] = state.get("light_off_since") or now_ts
                     if prev_light != "OFF":
                         send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые "
-                             f"устройства ({LIGHT_DEVICES}) не видны ~{LIGHT_THRESHOLD * 5} мин. "
+                             f"устройства ({devices_label()}) не видны ~{LIGHT_THRESHOLD * 5} мин. "
                              f"Сеть жива, отрезан только свет.")
                         append_event("LIGHT_OFF", reason="router_on_ups")
 
