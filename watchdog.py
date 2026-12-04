@@ -488,7 +488,11 @@ def get_clients():
             raise PermissionError(f"вход в роутер не удался (HTTP {st2}) — проверь KEEN_SSH_USER/KEEN_SSH_PASS")
 
     last_err = None
-    for path in ("/rci/show/associations", "/rci/show/ip/hotspot/host"):
+    # Только ассоциации: таблица ip/hotspot/host — это DHCP-кэш, записи живут часами
+    # после отключения питания и дезинформируют датчик света. При недоступности
+    # ассоциаций (окно пути) свет берётся из home-state.json (самопроверка роутера).
+    # Если когда-нибудь появится проводное светозависимое устройство — вернём отдельный путь.
+    for path in ("/rci/show/associations",):
         try:
             st3, _, body3 = http_call("GET", path)
         except Exception as e:
@@ -500,10 +504,11 @@ def get_clients():
         try:
             data = json.loads(body3)
         except Exception:
-            last_err = f"ответ не JSON ({path})"
+            last_err = f"ответ не JSON ({path}): {body3[:100]}"
             continue
         if not isinstance(data, list):
-            last_err = f"неожиданный формат ({path})"
+            # релей в пуз-состоянии может вернуть мусор с кодом 200 — логируем тело для диагностики
+            last_err = f"неожиданный формат ({path}): {body3[:100]}"
             continue
         macs = []
         for item in data:
@@ -511,22 +516,10 @@ def get_clients():
                 continue
             mac = str(item.get("mac", "")).lower().replace("-", ":")
             link = str(item.get("link", "")).lower()
-            if not mac:
-                continue
-            if path.endswith("hotspot/host"):
-                # таблица известных хостов = DHCP-кэш: записи живут часами после отключения.
-                # Считаем «живым» только тот хост, у которого линия явно up.
-                if link != "up":
-                    continue
-            elif link == "down":
-                continue
-            macs.append(mac)
-        if path.endswith("associations"):
-            print(f"RCI: список ассоциаций получен, клиентов: {len(macs)}")
-            return " ".join(macs)
-        if macs:
-            print(f"RCI: ассоциации недоступны, взят список известнх хостов (кэш), живых: {len(macs)}")
-            return " ".join(macs)
+            if mac and link != "down":
+                macs.append(mac)
+        print(f"RCI: список ассоциаций получен, клиентов: {len(macs)}")
+        return " ".join(macs)
     raise RuntimeError(f"RCI не дал список клиентов ({last_err})")
 
 
