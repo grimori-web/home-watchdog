@@ -21,6 +21,9 @@
     MAX_API_BASE — базовый адрес API MAX (по умолчанию platform-api.max.ru)
     STATE_FILE   — файл состояния (state.json)
     EVENTS_FILE  — журнал событий (events.log)
+    FAIL_THRESHOLD — сколько неудачных проверок ПОДРЯД (в разных запусках) нужно,
+                   чтобы поднять 🚨 (по умолчанию 3 ≈ 15–20 мин). Более короткие
+                   сбои («мигания» релея) пишутся в журнал как BLIP без тревоги.
 
     --- слой «датчик света» (необязательно) ---
     KEEN_HOST    — адрес роутера (по умолчанию = домен из WATCH_URL)
@@ -54,6 +57,7 @@ KEEN_SSH_USER = os.environ.get("KEEN_SSH_USER", "").strip()
 KEEN_SSH_PASS = os.environ.get("KEEN_SSH_PASS", "").strip()
 LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
+FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "3"))  # неудачных проверок ПОДРЯД (в разных запусках) до тревоги
 
 
 def check_home():
@@ -435,7 +439,7 @@ def main():
         whoami()
         return
 
-    state = {"status": None, "down_since": None}
+    state = {"status": None, "down_since": None, "fail_count": 0, "first_fail_ts": None}
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE, encoding="utf-8") as f:
@@ -445,15 +449,19 @@ def main():
 
     prev_status = state.get("status")
     down_since = state.get("down_since")
+    fail_count = int(state.get("fail_count") or 0)
+    first_fail_ts = state.get("first_fail_ts")
 
     if prev_status is None:
         # первый запуск: фиксируем состояние, сообщаем разово
         if alive:
             send(f"👋 Вахтёр запущен. Дом: в сети ({info}).")
         else:
-            send(f"👋 Вахтёр запущен. Дом сейчас НЕдоступен ({info}).")
-        state = {"status": "UP" if alive else "DOWN",
-                 "down_since": None if alive else now_ts}
+            send(f"👋 Вахтёр запущен. Первая проверка не прошла ({info}). "
+                 f"Тревога — после {FAIL_THRESHOLD} неудач подряд.")
+        state["status"] = "UP"
+        if not alive:
+            fail_count, first_fail_ts = 1, now_ts
         append_event("START", reason=info)
     elif alive:
         if prev_status == "DOWN" and down_since:
@@ -461,16 +469,37 @@ def main():
             send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
                  f"(с {local_time(down_since)}).")
             append_event("UP", mins=mins)
+        elif fail_count > 0:
+            # сбой был, но до тревоги не дотянул — «мигание» транспорта, без тревоги
+            blip = max(1, (now_ts - (first_fail_ts or now_ts)) // 60)
+            append_event("BLIP", mins=blip, reason=str(state.get("last_fail_reason", "")))
+            print(f"Мигание закрылось без тревоги: серия ~{blip} мин (счётчик был {fail_count}/{FAIL_THRESHOLD}).")
         # обновляем поля, не стирая световые (light_state/light_checks/light_off_since)
         state["status"] = "UP"
         state["down_since"] = None
+        fail_count, first_fail_ts = 0, None
     else:
-        if prev_status != "DOWN":
-            send(f"🚨 Дом недоступен в {local_time(now_ts)}: {WATCH_URL} не отвечает ({info}).")
+        fail_count += 1
+        first_fail_ts = first_fail_ts or now_ts
+        if prev_status == "DOWN":
+            # тревога уже объявлена: фиксируем продолжение простоя
+            state["down_since"] = down_since or first_fail_ts
+            print(f"Простой продолжается: ~{(now_ts - state['down_since']) // 60} мин "
+                  f"(неудачных проверок: {fail_count}).")
+        elif fail_count >= FAIL_THRESHOLD:
+            send(f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
+                 f"Неудачных проверок подряд: {fail_count}.")
             append_event("DOWN", reason=info)
+            state["status"] = "DOWN"
+            state["down_since"] = first_fail_ts
+        else:
+            print(f"Неудачная проверка {fail_count}/{FAIL_THRESHOLD}: {info} — ждём, тревога по порогу {FAIL_THRESHOLD}")
         # обновляем поля, не стирая световые
-        state["status"] = "DOWN"
-        state["down_since"] = state.get("down_since") or now_ts
+
+    # сквозные счётчики сбоев (перезаписываются в любом сценарии)
+    state["fail_count"] = fail_count
+    state["first_fail_ts"] = first_fail_ts
+    state["last_fail_reason"] = "" if alive else info
 
     # --- датчик света (работает только когда дом жив) ---
     if alive:
@@ -499,7 +528,9 @@ def main():
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
-    print(f"Состояние: {'UP' if alive else 'DOWN'} ({info}); сохранено в {STATE_FILE}")
+    final_status = state.get("status") or "UP"
+    print(f"Состояние: {final_status}; проверка: {'успех' if alive else 'неудача'} ({info}); "
+          f"неудач подряд: {fail_count}/{FAIL_THRESHOLD}; сохранено в {STATE_FILE}")
 
 
 if __name__ == "__main__":
