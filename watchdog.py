@@ -35,6 +35,7 @@
 """
 
 import json
+import base64
 import os
 import sys
 import time
@@ -59,7 +60,33 @@ LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
 DEVICES_FILE = os.environ.get("DEVICES_FILE", "devices.json")   # MAC → человеческое имя устройства
 PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
+GH_REPO = os.environ.get("GH_REPO", "grimori-web/home-watchdog")
 FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "4"))  # неудачных проверок ПОДРЯД до тревоги; поднято с 3 (04.12): 4 окна SSL по 8/8/13/19 мин за один день — порог 4 отсеивает мелочь, реальный простой дома проходит и через 5+
+
+# Перекрёстная самопроверка дома (вариант А, 04.12): wake-report на роутере раз в 5 минут
+# сам дергает дом-адрес изнутри и пишет home-state.json в репозиторий. Вахтёр при пороге
+# сверяется: если роутер жив и подтверждает дом — снаружи сбой только на пути GitHub→релей,
+# аларм НЕ отправляем (философия пользователя: роутер работает — пушей нет).
+HOME_STATE_FILE = os.environ.get("HOME_STATE_FILE", "home-state.json")
+HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "12"))  # свежесть самопроверки: пуш каждые 5 мин, протухшим считаем старше 12
+
+
+def home_self_ok():
+    """True/False/None: жив ли дом-адрес по мнению самого роутера (home-state.json).
+    None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл) — аларм НЕ подавляем."""
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GH_REPO}/contents/{HOME_STATE_FILE}",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+        payload = json.loads(base64.b64decode(data["content"]))
+        age = int(time.time()) - int(payload.get("ts") or 0)
+        if age > HOME_STALE_MIN * 60:
+            return None
+        return bool(payload.get("self_ok"))
+    except Exception:
+        return None
 
 
 def check_home():
@@ -592,8 +619,11 @@ def main():
     elif alive:
         if prev_status == "DOWN" and down_since:
             mins = max(1, (now_ts - down_since) // 60)
-            send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
-                 f"(с {local_time(down_since)}).")
+            # пушим «вернулся» только если аларм реально уходил в Telegram;
+            # подавленное окно пути закрывается молча — но с событием в журнале
+            if state.get("alarm_pushed", True):
+                send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
+                     f"(с {local_time(down_since)}).")
             append_event("UP", mins=mins, cause=state.get("last_cause", ""))
         elif fail_count > 0:
             # сбой был, но до тревоги не дотянул — «мигание» транспорта, без тревоги
@@ -604,6 +634,7 @@ def main():
         # обновляем поля, не стирая световые (light_state/light_checks/light_off_since)
         state["status"] = "UP"
         state["down_since"] = None
+        state["alarm_pushed"] = False
         fail_count, first_fail_ts = 0, None
     else:
         fail_count += 1
@@ -618,11 +649,23 @@ def main():
             print(f"Простой продолжается: ~{(now_ts - state['down_since']) // 60} мин "
                   f"(неудачных проверок: {fail_count}).")
         elif fail_count >= FAIL_THRESHOLD:
-            send(f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
-                 f"Неудачных проверок подряд: {fail_count}.")
-            append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
-            state["status"] = "DOWN"
-            state["down_since"] = first_fail_ts
+            if home_self_ok() is True:
+                # роутер жив и сам подтверждает дом — сбой только на пути GitHub→релей.
+                # Пушей нет, факт — в журнале и в пульсе недели.
+                state["last_cause"] = "путь"
+                state["status"] = "DOWN"
+                state["down_since"] = first_fail_ts
+                state["alarm_pushed"] = False
+                append_event("DOWN", reason=info, cause="путь (дом жив изнутри)")
+                print("Аларм подавлен: изнутри дом жив (самопроверка роутера свежая) — "
+                      "сбой на пути GitHub→релей. В Telegram тишина, факт в журнале.")
+            else:
+                state["alarm_pushed"] = True
+                send(f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
+                     f"Неудачных проверок подряд: {fail_count}.")
+                append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
+                state["status"] = "DOWN"
+                state["down_since"] = first_fail_ts
         else:
             print(f"Неудачная проверка {fail_count}/{FAIL_THRESHOLD}: {info} — ждём, тревога по порогу {FAIL_THRESHOLD}")
         # обновляем поля, не стирая световые
