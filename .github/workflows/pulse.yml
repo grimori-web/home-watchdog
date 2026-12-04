@@ -20,6 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # подстраховка от наложившихся запусков: свежайший main перед отчётом
+      - name: Подтянуть свежайшее состояние
+        run: git pull --rebase origin main
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -30,14 +34,29 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python watchdog.py pulse
 
-      - name: Сохранить отчёт
+      - name: Сохранить отчёт и архив
         run: |
           git config user.name "watchdog"
           git config user.email "watchdog@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
             echo "Изменений нет"
-          else
-            git commit -m "pulse: недельный отчёт"
-            git push
+            exit 0
+          fi
+          git commit -m "pulse: отчёт и ротация"
+          sent=""
+          for i in 1 2 3; do
+            if git push; then
+              echo "Отправлено (попытка $i)"
+              sent=yes
+              break
+            fi
+            echo "push отклонён, перебазируем (попытка $i)"
+            git pull --rebase -X ours origin main || { git rebase --abort; git reset --hard origin/main; }
+            git add -A
+            git commit -m "pulse: отчёт и ротация" || true
+          done
+          if [ -z "$sent" ]; then
+            echo "Не удалось отправить за 3 попытки"
+            exit 1
           fi
