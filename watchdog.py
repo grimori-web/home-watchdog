@@ -76,7 +76,10 @@ HB_STALE_MIN = int(os.environ.get("HB_STALE_MIN", "30"))
 
 
 def home_state_raw():
-    """dict или None: home-state.json как есть, без проверки свежести (для heartbeat)."""
+    """dict или None: home-state.json как есть, без проверки свежести.
+    None — файла действительно нет (404, контроль неактивен).
+    Строка "error" — прочитать не удалось (рейт-лимит/сеть) — НЕ считать отсутствием файла.
+    Без этого сбой API тихо перезаряжал бы heartbeat и съедал сообщение о восстановлении (05.12)."""
     try:
         req = urllib.request.Request(
             f"https://api.github.com/repos/{GH_REPO}/contents/{HOME_STATE_FILE}",
@@ -84,15 +87,19 @@ def home_state_raw():
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read())
         return json.loads(base64.b64decode(data["content"]))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        return "error"
     except Exception:
-        return None
+        return "error"
 
 
 def home_state():
     """dict или None: свежий (≤ HOME_STALE_MIN мин) home-state.json от роутера.
     None = данных нет или протухли (роутер умер / сети нет / пуш не прошёл)."""
     payload = home_state_raw()
-    if payload is None:
+    if not isinstance(payload, dict):
         return None
     age = int(time.time()) - int(payload.get("ts") or 0)
     if age > HOME_STALE_MIN * 60:
@@ -152,8 +159,8 @@ def classify_cause(reason, light_state):
         return "релей"
     if "unreachable" in r or "name or service" in r or "temporary failure" in r:
         return "канал"
-    if "http 502" in r or "http 503" in r or "http 504" in r:
-        # 5xx от облачного релея KeenDNS = релей жив, до дома достучаться не смог
+    if "http 502" in r or "http 503" in r or "http 504" in r or re.search(r"http 5[0-9][0-9]", r):
+        # 5xx от облачного релея KeenDNS (включая 520-529) = релей жив, до дома достучаться не смог
         return "релей"
     return "сеть"
 
@@ -758,6 +765,8 @@ def main():
         hs_raw = home_state_raw()
         if hs_raw is None:
             state["hb_warned"] = False   # файла нет — контроль неактивен (wake-report не установлен)
+        elif not isinstance(hs_raw, dict):
+            print("Heartbeat: не смог прочитать home-state.json (сбой API) — контроль пропускает прогон, состояние не трогаем")
         else:
             hb_age = max(0, (now_ts - int(hs_raw.get("ts") or 0)) // 60)
             if hb_age > HB_STALE_MIN:
