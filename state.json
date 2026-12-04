@@ -1,1 +1,1 @@
-{"status": "DOWN", "down_since": 1796379104, "light_checks": 0, "light_state": "ON", "light_off_since": null, "fail_count": 3, "first_fail_ts": 1796379104, "last_fail_reason": "<urlopen error _ssl.c:994: The handshake operation timed out>", "last_cause": "релей"}
+{"status": "DOWN", "down_since": 1796379104, "light_checks": 0, "light_state": "ON", "light_off_since": null, "fail_count": 4, "first_fail_ts": 1796379104, "last_fail_reason": "<urlopen error _ssl.c:994: The handshake operation timed out>", "last_cause": "релей"}
