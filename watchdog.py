@@ -122,8 +122,15 @@ def check_home():
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 return True, f"HTTP {resp.status}"
         except urllib.error.HTTPError as e:
-            # Сервер ответил, даже если с ошибкой — сеть и роутер живы
-            return True, f"HTTP {e.code}"
+            # 4xx — цель отвечает и явно отказывает: это НЕ живой дом, но и не путь
+            # (503-эхо релея Кинетик-облака даёт по недоступной цели — считаем неудачей,
+            # а не «жив», иначе вахтёр молчит, пока дом лежит)
+            if 500 <= e.code < 600:
+                last_err = f"HTTP {e.code} от релея/сервиса"
+                if attempt < 2:
+                    time.sleep(4)
+                continue
+            return False, f"HTTP {e.code}"
         except Exception as e:  # таймаут, DNS, отказ в соединении
             last_err = e
             if attempt < 2:
@@ -145,6 +152,9 @@ def classify_cause(reason, light_state):
         return "релей"
     if "unreachable" in r or "name or service" in r or "temporary failure" in r:
         return "канал"
+    if "http 502" in r or "http 503" in r or "http 504" in r:
+        # 5xx от облачного релея KeenDNS = релей жив, до дома достучаться не смог
+        return "релей"
     return "сеть"
 
 
@@ -456,6 +466,24 @@ def pulse():
 
 # ---------------- датчик света (список клиентов через HTTPS RCI API) ----------------
 
+def _collect_macs(node):
+    """Собрать MAC-адреса из ответа RCI любой формы: плоский список, словарь с ключами
+    (например {"station": [...]}) или вложенные структуры. Учитываются только
+    элементы со статусом не «down». """
+    macs = []
+    if isinstance(node, dict):
+        mac = str(node.get("mac", "")).lower().replace("-", ":")
+        link = str(node.get("link", "")).lower()
+        if mac and link != "down":
+            macs.append(mac)
+        for value in node.values():
+            macs.extend(_collect_macs(value))
+    elif isinstance(node, list):
+        for item in node:
+            macs.extend(_collect_macs(item))
+    return macs
+
+
 def get_clients():
     """Живые Wi-Fi-подключения через RCI API по HTTPS (тот же канал, что и у базовой проверки).
     SSH через облачный релей KeenDNS не проксируется, поэтому опираемся на HTTPS.
@@ -517,19 +545,8 @@ def get_clients():
         except Exception:
             last_err = f"ответ не JSON ({path}): {body3[:100]}"
             continue
-        if not isinstance(data, list):
-            # релей в пуз-состоянии может вернуть мусор с кодом 200 — логируем тело для диагностики
-            last_err = f"неожиданный формат ({path}): {body3[:100]}"
-            continue
-        macs = []
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-            mac = str(item.get("mac", "")).lower().replace("-", ":")
-            link = str(item.get("link", "")).lower()
-            if mac and link != "down":
-                macs.append(mac)
-        print(f"RCI: список ассоциаций получен, клиентов: {len(macs)}")
+        macs = _collect_macs(data)
+        print(f"RCI: список ассоциаций получен (формат: {type(data).__name__}), клиентов: {len(macs)}")
         return " ".join(macs)
     raise RuntimeError(f"RCI не дал список клиентов ({last_err})")
 
