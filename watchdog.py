@@ -11,7 +11,7 @@
     python watchdog.py          — обычная проверка (по расписанию, каждые 5 минут)
     python watchdog.py test     — тест доставки сообщения
     python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
-    python watchdog.py pulse    — недельный отчёт: падения и простой за 7 дней
+    python watchdog.py pulse    — недельный отчёт: сеть (падения/простой), свет и мигания релея
 
 Переменные окружения:
     WATCH_URL    — адрес дома (KeenDNS), например https://grimori.keenetic.pro
@@ -222,7 +222,7 @@ def _fmt_minutes(m):
 # ---------------- недельный пульс ----------------
 
 def pulse():
-    """Отчёт за последние 7 дней: падения, суммарный и максимальный простой."""
+    """Недельный отчёт: сеть (падения/простой), свет (отключения) и мигания релея."""
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(days=7)
 
@@ -243,17 +243,39 @@ def pulse():
                     continue
                 events.append((ts, parts))
 
-    downs = []  # (минуты, момент восстановления)
-    for ts, parts in events:
-        if parts[1] == "UP":
-            try:
-                mins = int(parts[2]) if len(parts) > 2 else 0
-            except ValueError:
-                mins = 0
-            downs.append((mins, ts))
+    def _mins(parts):
+        try:
+            return int(parts[2]) if len(parts) > 2 else 0
+        except ValueError:
+            return 0
 
-    # незакрытый простой: дом может быть вниз прямо сейчас
-    ongoing = None
+    # --- сеть: закрытые падения ---
+    downs = [(_mins(parts), ts) for ts, parts in events if parts[1] == "UP"]
+
+    # --- окна света (для связи с падениями и подсчёта) ---
+    light_windows = []  # (start, end|None)
+    last_off = None
+    for ts, parts in events:
+        if parts[1] == "LIGHT_OFF":
+            last_off = ts
+        elif parts[1] == "LIGHT_ON" and last_off is not None:
+            light_windows.append((last_off, ts))
+            last_off = None
+    if last_off is not None:
+        light_windows.append((last_off, None))
+
+    def in_light(ts):
+        for s, e in light_windows:
+            if s - timedelta(minutes=5) <= ts and (e is None or ts <= e + timedelta(minutes=5)):
+                return True
+        return False
+
+    lights = [(_mins(parts), ts) for ts, parts in events if parts[1] == "LIGHT_ON"]
+    blips = [(_mins(parts), ts) for ts, parts in events if parts[1] == "BLIP"]
+
+    # --- незакрытые простаивания из state.json ---
+    net_ongoing = None
+    light_ongoing = None
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE, encoding="utf-8") as f:
@@ -261,29 +283,43 @@ def pulse():
             if st.get("status") == "DOWN" and st.get("down_since"):
                 ds = st["down_since"]
                 if ds > window_start.timestamp():
-                    ongoing = int((now.timestamp() - ds) / 60)
+                    net_ongoing = int((now.timestamp() - ds) / 60)
+            if st.get("light_state") == "OFF" and st.get("light_off_since"):
+                ls = st["light_off_since"]
+                if ls > window_start.timestamp():
+                    light_ongoing = int((now.timestamp() - ls) / 60)
         except Exception:
             pass
 
-    if not downs and not ongoing:
-        text = (f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
-                f"{local_time(now.timestamp())[:5]}): ни одного падения. "
-                f"Дом был в сети 100% времени.")
+    header = (f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
+              f"{local_time(now.timestamp())[:5]})")
+
+    if not downs and not net_ongoing and not lights and not light_ongoing and not blips:
+        text = f"{header}: дом и свет за неделю без происшествий. Сеть в порядке 100% времени."
     else:
-        total = sum(m for m, _ in downs) + (ongoing or 0)
-        days_pct = 100.0 - 100.0 * total / (7 * 24 * 60)
-        parts = [f"📊 Недельный пульс ({local_time(window_start.timestamp())[:5]} — "
-                 f"{local_time(now.timestamp())[:5]}):",
-                 f"• Падений: {len(downs) + (1 if ongoing else 0)}",
-                 f"• Суммарный простой: {_fmt_minutes(total)} (в сети {max(0, round(days_pct))}% времени)"]
+        parts = [header]
+        total_net = sum(m for m, _ in downs) + (net_ongoing or 0)
+        parts.append(f"• Сеть: падений {len(downs) + (1 if net_ongoing else 0)}, "
+                     f"простой {_fmt_minutes(total_net)} "
+                     f"(в сети {max(0, round(100 - 100 * total_net / (7 * 24 * 60)))}% времени)")
         if downs:
             worst_mins, worst_ts = max(downs)
-            parts.append(f"• Самый долгий: {_fmt_minutes(worst_mins)} — {local_time(worst_ts.timestamp())[:5]}")
-        listing = "; ".join(f"{local_time(ts.timestamp())[:5]} — {_fmt_minutes(m)}" for m, ts in sorted(downs))
+            parts.append(f"• Самый долгий простой: {_fmt_minutes(worst_mins)} — {local_time(worst_ts.timestamp())[:5]}")
+        listing = "; ".join(
+            f"{local_time(ts.timestamp())[:5]} ({_fmt_minutes(m)}{', вероятно свет' if in_light(ts) else ''})"
+            for m, ts in sorted(downs))
         if listing:
-            parts.append(f"• Перечень: {listing}")
-        if ongoing:
-            parts.append(f"• ⚠️ Падение продолжается прямо сейчас: {_fmt_minutes(ongoing)}.")
+            parts.append(f"• Перечень падений: {listing}")
+        if net_ongoing:
+            parts.append(f"• ⚠️ Падение сети продолжается прямо сейчас: {_fmt_minutes(net_ongoing)}.")
+        total_light = sum(m for m, _ in lights) + (light_ongoing or 0)
+        if lights or light_ongoing:
+            parts.append(f"• Свет: отключений {len(lights) + (1 if light_ongoing else 0)}, "
+                         f"суммарно без света {_fmt_minutes(total_light)}")
+        if blips:
+            total_blip = sum(m for m, _ in blips)
+            parts.append(f"• Мигания релея: {len(blips)} (суммарно {_fmt_minutes(total_blip)}) — "
+                         f"короткие сбои пути GitHub→релей, тревоги не поднимались")
         text = "\n".join(parts)
 
     print(text)
