@@ -1,1 +1,1 @@
-{"status": "UP", "down_since": null, "light_checks": 0, "light_state": "ON", "light_off_since": null, "fail_count": 1, "first_fail_ts": 1796404657, "last_fail_reason": "<urlopen error [Errno 101] Network is unreachable>", "last_cause": "канал", "alarm_pushed": false, "hb_warned": false}
+{"status": "UP", "down_since": null, "light_checks": 0, "light_state": "ON", "light_off_since": null, "fail_count": 0, "first_fail_ts": null, "last_fail_reason": "", "last_cause": "канал", "alarm_pushed": false, "hb_warned": false}

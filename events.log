@@ -20,3 +20,4 @@
 2026-12-04T13:26:40+00:00 DOWN <urlopen_error__ssl.c:994:_The_handshake_operation_timed_out релей
 2026-12-04T13:41:33+00:00 UP 29 релей
 2026-12-04T13:50:37+00:00 BLIP 3 <urlopen_error__ssl.c:994:_The_handshake_operation_timed_out релей
+2026-12-04T17:20:38+00:00 BLIP 3 <urlopen_error_[Errno_101]_Network_is_unreachable> канал
