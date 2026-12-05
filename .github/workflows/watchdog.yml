@@ -44,6 +44,10 @@ jobs:
           KEEN_SSH_USER: ${{ secrets.KEEN_SSH_USER }}
           KEEN_SSH_PASS: ${{ secrets.KEEN_SSH_PASS }}
           LIGHT_DEVICES: ${{ secrets.LIGHT_DEVICES }}
+          # аутентифицированные чтения API (5000/час вместо 60/час у общих IP):
+          # нужен после появления monitor-state.json (05.12). Если секрет GH_TOKEN не задан —
+          # вахтёр работает без него, как раньше.
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: python watchdog.py
 
       - name: Сохранить состояние
