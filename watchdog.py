@@ -72,16 +72,26 @@ HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "12"))  # свежесть
 # (роутер, сеть или Entware-крон). Предупреждаем один раз, повтор — после восстановления.
 HB_STALE_MIN = int(os.environ.get("HB_STALE_MIN", "30"))
 
+# Dead man's switch для мониторинг-сервера (Beget): сервер раз в час пушит monitor-state.json
+# через monitor-report.py; если протух на MON_STALE_MIN минут — умер сервер/сеть/крон.
+MONITOR_STATE_FILE = os.environ.get("MONITOR_STATE_FILE", "monitor-state.json")
+MON_STALE_MIN = int(os.environ.get("MON_STALE_MIN", "90"))  # час пуша + запас на паузы GitHub
 
-def home_state_raw():
-    """dict или None: home-state.json как есть, без проверки свежести.
-    None — файла действительно нет (404, контроль неактивен).
-    Строка "error" — прочитать не удалось (рейт-лимит/сеть) — НЕ считать отсутствием файла.
-    Без этого сбой API тихо перезаряжал бы heartbeat и съедал сообщение о восстановлении (05.12)."""
+# Токен GitHub (секрет GH_TOKEN в workflow): аутентифицированные чтения API — 5000/час
+# вместо 60/час без токена. С двумя файлами за прогон уже рискуем рейтинг-лимитом
+# общих раннеров (срыв 05.12 01:07) — токен снимает вопрос целиком.
+GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
+
+
+def gh_json(path):
+    """dict/None/"error": прочитать файл из репо через API. None = 404 (файла нет).
+    "error" — прочитать не удалось (рейт-лимит/сеть) — НЕ считать отсутствием файла."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"}
+    if GH_TOKEN:
+        headers["Authorization"] = f"Bearer {GH_TOKEN}"
     try:
         req = urllib.request.Request(
-            f"https://api.github.com/repos/{GH_REPO}/contents/{HOME_STATE_FILE}",
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"})
+            f"https://api.github.com/repos/{GH_REPO}/contents/{path}", headers=headers)
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read())
         return json.loads(base64.b64decode(data["content"]))
@@ -91,6 +101,11 @@ def home_state_raw():
         return "error"
     except Exception:
         return "error"
+
+
+def home_state_raw():
+    """dict или None: home-state.json как есть, без проверки свежести."""
+    return gh_json(HOME_STATE_FILE)
 
 
 def home_state():
@@ -620,6 +635,27 @@ def main():
                     send("🔄 Роутер снова отчитывается (самопроверка свежая).")
                     append_event("HB_OK")
                 state["hb_warned"] = False
+
+        # контроль отчётов мониторинг-сервера (monitor-state.json, пуш ежечасно)
+        # по тому же принципу: один раз предупредили — молчим до восстановления
+        ms_raw = gh_json(MONITOR_STATE_FILE)
+        if ms_raw is None:
+            state["srv_warned"] = False   # файла нет — серверный репортер ещё не установлен
+        elif not isinstance(ms_raw, dict):
+            print("Сервер-контроль: не смог прочитать monitor-state.json (сбой API) — пропуск прогона")
+        else:
+            srv_age = max(0, (now_ts - int(ms_raw.get("ts") or 0)) // 60)
+            if srv_age > MON_STALE_MIN:
+                if not state.get("srv_warned"):
+                    append_event("SRV_STALE", mins=srv_age)
+                    send(f"🖥 Мониторинг-сервер перестал отчитываться: monitor-state не обновлялся "
+                         f"~{srv_age} мин (сервер, сеть или крон).")
+                    state["srv_warned"] = True
+            else:
+                if state.get("srv_warned"):
+                    send("🖥 Мониторинг-сервер снова отчитывается.")
+                    append_event("SRV_OK")
+                state["srv_warned"] = False
 
         # свет: только из самопроверки роутера (wake-report видит Станцию 3 изнутри).
         if isinstance(hs_raw, dict) and hs_raw.get("light") in ("on", "off") \
