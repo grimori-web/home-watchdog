@@ -26,15 +26,17 @@
                    сбои («мигания» релея) пишутся в журнал как BLIP без тревоги.
 
     --- слой «датчик света» (необязательно) ---
-    KEEN_HOST    — адрес роутера (по умолчанию = домен из WATCH_URL)
-    KEEN_SSH_USER / KEEN_SSH_PASS — логин и пароль админа роутера (используются для HTTPS RCI)
-    LIGHT_DEVICES — светозависимые устройства через запятую, например:
-                   Yandex-Station3
-                   Логика: роутер жив, но светозависимых нет в списке клиентов
-                   (3 проверки подряд = ~15 мин) → «свет отрублен, роутер на ИБП».
+    Источник света — самопроверка роутера (wake-report пушит home-state.json каждые 5 минут,
+    поле light: on/off — ndmc видит Станцию 3 в ассоциациях изнутри). НИКАКИХ входов по паролю
+    из гитхаба: каждые 5 минут из Actions не входить на роутер (RCI-слой убран 05.12 — в журнале
+    роутера сыпались входы с разных IP раннеров GitHub). Внешняя проверка достижимости дома
+    (HEAD-запрос без авторизации) остаётся — это независимое свидетельство снаружи.
+    LIGHT_THRESHOLD — антидребезг: сколько проверок подряд свет «off» считать отключением (~15 мин).
+    LIGHT_STATE_MAX_AGE — до какого возраста самопроверка считается свежим источником света (сек, 900=15 мин).
 """
 
 import json
+import re
 import base64
 import os
 import sys
@@ -53,12 +55,8 @@ STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
 
-KEEN_HOST = os.environ.get("KEEN_HOST", "").strip()
-KEEN_SSH_USER = os.environ.get("KEEN_SSH_USER", "").strip()
-KEEN_SSH_PASS = os.environ.get("KEEN_SSH_PASS", "").strip()
-LIGHT_DEVICES = os.environ.get("LIGHT_DEVICES", "").strip()
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
-DEVICES_FILE = os.environ.get("DEVICES_FILE", "devices.json")   # MAC → человеческое имя устройства
+LIGHT_STATE_MAX_AGE = int(os.environ.get("LIGHT_STATE_MAX_AGE", "900"))  # сек; свежесть самопроверки как источника света
 PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
 GH_REPO = os.environ.get("GH_REPO", "grimori-web/home-watchdog")
 FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "4"))  # неудачных проверок ПОДРЯД до тревоги; поднято с 3 (04.12): 4 окна SSL по 8/8/13/19 мин за один день — порог 4 отсеивает мелочь, реальный простой дома проходит и через 5+
@@ -471,138 +469,10 @@ def pulse():
     send(text)
 
 
-# ---------------- датчик света (список клиентов через HTTPS RCI API) ----------------
-
-def _collect_macs(node):
-    """Собрать MAC-адреса из ответа RCI любой формы: плоский список, словарь с ключами
-    (например {"station": [...]}) или вложенные структуры. Учитываются только
-    элементы со статусом не «down». """
-    macs = []
-    if isinstance(node, dict):
-        mac = str(node.get("mac", "")).lower().replace("-", ":")
-        link = str(node.get("link", "")).lower()
-        if mac and link != "down":
-            macs.append(mac)
-        for value in node.values():
-            macs.extend(_collect_macs(value))
-    elif isinstance(node, list):
-        for item in node:
-            macs.extend(_collect_macs(item))
-    return macs
-
-
-def get_clients():
-    """Живые Wi-Fi-подключения через RCI API по HTTPS (тот же канал, что и у базовой проверки).
-    SSH через облачный релей KeenDNS не проксируется, поэтому опираемся на HTTPS.
-    Авторизация: GET /auth (X-NDM-Challenge/X-NDM-Realm) -> POST /auth с sha256(challenge+md5(login:realm:password)).
-    """
-    raw = KEEN_HOST or WATCH_URL
-    host = raw.split("//", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip()
-    if not host:
-        raise ValueError("не задан адрес роутера (KEEN_HOST/WATCH_URL)")
-    import urllib.request, urllib.error, http.cookiejar, hashlib
-    cj = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-
-    def http_call(method, path, data=None, ctype=None, tries=3):
-        last = None
-        for _ in range(tries):
-            try:
-                req = urllib.request.Request(f"https://{host}{path}", data=data, method=method)
-                if ctype:
-                    req.add_header("Content-Type", ctype)
-                with opener.open(req, timeout=10) as resp:
-                    return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
-            except urllib.error.HTTPError as e:
-                return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
-            except Exception as e:
-                last = e
-                time.sleep(3)
-        raise ConnectionError(f"{path}: {type(last).__name__}: {last}")
-
-    st, hdr, _ = http_call("GET", "/auth")
-    challenge = hdr.get("X-NDM-Challenge", "")
-    realm = hdr.get("X-NDM-Realm", "")
-    if st != 200:  # 200 = уже авторизованы; иначе входим
-        if st != 401:
-            raise ConnectionError(f"/auth ответил {st}")
-        md5_hex = hashlib.md5(f"{KEEN_SSH_USER}:{realm}:{KEEN_SSH_PASS}".encode()).hexdigest()
-        pw_hash = hashlib.sha256((challenge + md5_hex).encode()).hexdigest()
-        payload = json.dumps({"login": KEEN_SSH_USER, "password": pw_hash}).encode()
-        st2, _, _ = http_call("POST", "/auth", payload, "application/json")
-        if st2 != 200:
-            raise PermissionError(f"вход в роутер не удался (HTTP {st2}) — проверь KEEN_SSH_USER/KEEN_SSH_PASS")
-
-    last_err = None
-    # Только ассоциации: таблица ip/hotspot/host — это DHCP-кэш, записи живут часами
-    # после отключения питания и дезинформируют датчик света. При недоступности
-    # ассоциаций (окно пути) свет берётся из home-state.json (самопроверка роутера).
-    # Если когда-нибудь появится проводное светозависимое устройство — вернём отдельный путь.
-    for path in ("/rci/show/associations",):
-        try:
-            st3, _, body3 = http_call("GET", path)
-        except Exception as e:
-            last_err = str(e)[:120]
-            continue
-        if st3 != 200:
-            last_err = f"HTTP {st3} на {path}"
-            continue
-        try:
-            data = json.loads(body3)
-        except Exception:
-            last_err = f"ответ не JSON ({path}): {body3[:100]}"
-            continue
-        macs = _collect_macs(data)
-        print(f"RCI: список ассоциаций получен (формат: {type(data).__name__}), клиентов: {len(macs)}")
-        return " ".join(macs)
-    raise RuntimeError(f"RCI не дал список клиентов ({last_err})")
-
-
-import re
-
-def _looks_like_mac(s):
-    return bool(re.fullmatch(r"([0-9a-f]{2}[:-]){5}[0-9a-f]{2}", s.lower()))
-
-
-def check_light():
-    """None = проверка не настроена/не удалась; True/False = свет, по мнению датчика."""
-    if not (LIGHT_DEVICES and KEEN_SSH_USER and KEEN_SSH_PASS):
-        return None
-    try:
-        out = get_clients().lower()
-    except Exception as e:
-        print("Проверка света пропущена:", str(e)[:120])
-        return None
-    try:
-        with open(DEVICES_FILE, encoding="utf-8") as f:
-            names_map = {str(k).lower(): str(v) for k, v in json.load(f).items()}
-    except Exception:
-        names_map = {}
-    names, macs = [], []
-    for d in LIGHT_DEVICES.split(","):
-        d = d.strip()
-        if not d:
-            continue
-        if _looks_like_mac(d):
-            macs.append(d.lower().replace("-", ":"))
-        else:
-            names.append(d.lower())
-    out_norm = out.replace("-", ":")  # MAC может прийти с дефисами вместо двоеточий
-    matched = [n for n in names if n in out] + [m for m in macs if m in out_norm]
-    pretty = [names_map.get(x, x) for x in matched]
-    print(f"Датчик света: из {len(names) + len(macs)} светозависимых устройств в сети {len(matched)}: "
-          f"{', '.join(pretty) or '—'}")
-    return len(matched) > 0
-
-
-def devices_label():
-    """Человекочитаемые имена светозависимых устройств (или MAC'и, если карты нет)."""
-    try:
-        with open(DEVICES_FILE, encoding="utf-8") as f:
-            m = json.load(f)
-        return ", ".join(str(v) for v in m.values()) or LIGHT_DEVICES
-    except Exception:
-        return LIGHT_DEVICES
+# ---------------- датчик света (только из самопроверки роутера, без RCI-входов) ----------------
+# С 05.12: RCI-вход из Actions убран. wake-report на роутере каждые 5 минут сам видит
+# свет ndmc'ом и пушит поле light в home-state.json — это первичный источник. Внешний
+# вход по паролю больше не нужен: в журнале роутера пропали входы со сменяющихся IP раннеров.
 
 
 def _recipient_ok(value):
@@ -724,45 +594,14 @@ def main():
     state["first_fail_ts"] = first_fail_ts
     state["last_fail_reason"] = "" if alive else info
 
-    # --- датчик света (работает только когда дом жив) ---
-    if alive:
-        light_on = check_light()
-        light_src = "RCI"
-        if light_on is None:
-            # RCI недоступен (окно пути у релея) — берём локальное мнение роутера:
-            # wake-report определяет свет ndmq'ом изнутри и пушит в home-state.json
-            hs = home_state()
-            if hs is not None and hs.get("light") in ("on", "off"):
-                light_on = (hs.get("light") == "on")
-                light_src = "роутер (home-state)"
-                print("RCI недоступен — свет взят из самопроверки роутера.")
-        if light_on is not None:
-            prev_light = state.get("light_state")
-            if light_on:
-                if prev_light == "OFF" and state.get("light_off_since"):
-                    mins = max(1, (now_ts - state["light_off_since"]) // 60)
-                    send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
-                         f"Всё восстановилось.")
-                    append_event("LIGHT_ON", mins=mins)
-                state.update(light_state="ON", light_checks=0, light_off_since=None)
-            else:
-                checks = state.get("light_checks", 0) + 1
-                state["light_checks"] = checks
-                print(f"Счётчик света ({light_src}): {checks}/{LIGHT_THRESHOLD}")
-                if checks >= LIGHT_THRESHOLD:
-                    state["light_state"] = "OFF"
-                    state["light_off_since"] = state.get("light_off_since") or now_ts
-                    if prev_light != "OFF":
-                        send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые "
-                             f"устройства ({devices_label()}) не видны ~{LIGHT_THRESHOLD * 5} мин. "
-                             f"Сеть жива, отрезан только свет.")
-                        append_event("LIGHT_OFF", reason="router_on_ups")
-
-    # --- heartbeat: жив ли канал отчётов самого роутера (home-state.json) ---
-    # Активен только когда wake-report установлен и файл есть. Если дом мёртв (DOWN
-    # уже объявлен) — дублировать пуши не нужно, факт пишем в журнал молча.
+    # --- после живой проверки: heartbeat + свет (один запрос к API на оба контроля) ---
+    # Работает только когда дом жив: при DOWN дублировать факты не нужно — аларм уже послан.
     if alive:
         hs_raw = home_state_raw()
+
+        # heartbeat: жив ли канал отчётов самого роутера (home-state.json).
+        # Активен только когда wake-report установлен (файл есть). При сбое чтения API
+        # контроль пропускает прогон и НЕ перезаряжается (иначе съедает восстановление).
         if hs_raw is None:
             state["hb_warned"] = False   # файла нет — контроль неактивен (wake-report не установлен)
         elif not isinstance(hs_raw, dict):
@@ -781,6 +620,32 @@ def main():
                     send("🔄 Роутер снова отчитывается (самопроверка свежая).")
                     append_event("HB_OK")
                 state["hb_warned"] = False
+
+        # свет: только из самопроверки роутера (wake-report видит Станцию 3 изнутри).
+        if isinstance(hs_raw, dict) and hs_raw.get("light") in ("on", "off") \
+                and 0 <= now_ts - int(hs_raw.get("ts") or 0) <= LIGHT_STATE_MAX_AGE:
+            light_on = (hs_raw.get("light") == "on")
+            prev_light = state.get("light_state")
+            if light_on:
+                if prev_light == "OFF" and state.get("light_off_since"):
+                    mins = max(1, (now_ts - state["light_off_since"]) // 60)
+                    send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
+                         f"Всё восстановилось.")
+                    append_event("LIGHT_ON", mins=mins)
+                state.update(light_state="ON", light_checks=0, light_off_since=None)
+            else:
+                checks = state.get("light_checks", 0) + 1
+                state["light_checks"] = checks
+                print(f"Счётчик света (самопроверка роутера): {checks}/{LIGHT_THRESHOLD}")
+                if checks >= LIGHT_THRESHOLD:
+                    state["light_state"] = "OFF"
+                    state["light_off_since"] = state.get("light_off_since") or now_ts
+                    if prev_light != "OFF":
+                        send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
+                             f"не видны ~{LIGHT_THRESHOLD * 5} мин. Сеть жива, отрезан только свет.")
+                        append_event("LIGHT_OFF", reason="router_on_ups")
+        else:
+            print("Свет: самопроверка не читается/протухла/без поля — прогон пропущен, состояние не трогаем")
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
