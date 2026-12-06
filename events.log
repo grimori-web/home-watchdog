@@ -32,3 +32,4 @@
 2026-12-05T19:10:40+00:00 SRV_OK
 2026-12-05T22:05:31+00:00 BLIP 4 HTTP_522_от_релея/сервиса релей
 2026-12-06T04:10:36+00:00 BLIP 2 <urlopen_error_[Errno_101]_Network_is_unreachable> канал
+2026-12-06T05:50:35+00:00 LIGHT_OFF router_on_ups
