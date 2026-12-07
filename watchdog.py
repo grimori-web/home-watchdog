@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# v5 (07.12.2026): атомарная запись state.json (tmp+replace), контроль повреждённого state,
+# обрезка длительностей пульса по окну 7 дней, время НАЧАЛА простоя в перечне,
+# продолжающиеся простои от границы окна, причина «питание» не ставится, если сеть легла раньше света.
 # -*- coding: utf-8 -*-
 """
 Вахтёр дома: проверяет доступность сети (KeenDNS) и классифицирует события.
@@ -158,7 +161,7 @@ def check_home():
     return False, str(last_err)[:120]
 
 
-def classify_cause(reason, light_state):
+def classify_cause(reason, light_state, light_off_since=None, fail_ts=None):
     """Первичная классификация причины недоступности (снаружи мы не всё можем узнать).
 
     питание — светозависимые устройства отрублены (возможно, сел ИБП или выключен автомат);
@@ -166,7 +169,9 @@ def classify_cause(reason, light_state):
     канал   — сеть недостижима целиком (провайдер, DNS);
     сеть    — прочее, уточнить нечем."""
     if light_state == "OFF":
-        return "питание"
+        # если сеть легла РАНЬШЕ, чем погас свет — причина не питание (свет ушёл следствием)
+        if not (fail_ts and light_off_since and fail_ts < light_off_since):
+            return "питание"
     r = (reason or "").lower()
     if "handshake" in r or "ssl" in r:
         return "релей"
@@ -351,9 +356,17 @@ def pulse():
     def _cause(parts, default=""):
         return parts[3] if len(parts) > 3 else default
 
-    downs = [(_mins(parts), ts, _cause(parts)) for ts, parts in events if parts[1] == "UP"]
-    lights = [(_mins(parts), ts) for ts, parts in events if parts[1] == "LIGHT_ON"]
-    blips = [(_mins(parts), _cause(parts), ts) for ts, parts in events if parts[1] == "BLIP"]
+    # длительность события может выходить за границу окна (падение началось до window_start) —
+    # обрезаем до окна, иначе total_net/total_light завышаются (v5)
+    def _in_window(m, ts):
+        start_ts = ts.timestamp() - m * 60
+        if start_ts < window_start.timestamp():
+            return max(1, int((ts.timestamp() - window_start.timestamp()) // 60))
+        return m
+
+    downs = [(_in_window(_mins(parts), ts), ts, _cause(parts)) for ts, parts in events if parts[1] == "UP"]
+    lights = [(_in_window(_mins(parts), ts), ts) for ts, parts in events if parts[1] == "LIGHT_ON"]
+    blips = [(_in_window(_mins(parts), ts), _cause(parts), ts) for ts, parts in events if parts[1] == "BLIP"]
 
     light_windows = []
     last_off = None
@@ -382,14 +395,16 @@ def pulse():
                 st = json.load(f)
             if st.get("status") == "DOWN" and st.get("down_since"):
                 ds = st["down_since"]
-                if ds > window_start.timestamp():
-                    net_ongoing = int((now.timestamp() - ds) / 60)
-                    ongoing_cause = st.get("last_cause", "") or "сеть"
+                # простой мог начаться до начала окна — считаем от границы окна (v5),
+                # иначе текущий простой не виден вовсе
+                eff = max(ds, window_start.timestamp())
+                net_ongoing = int((now.timestamp() - eff) / 60)
+                ongoing_cause = st.get("last_cause", "") or "сеть"
             if st.get("light_state") == "OFF" and st.get("light_off_since"):
                 ls = st["light_off_since"]
-                if ls > window_start.timestamp():
-                    light_ongoing = int((now.timestamp() - ls) / 60)
-                    light_ongoing_since = ls
+                eff_l = max(ls, window_start.timestamp())
+                light_ongoing = int((now.timestamp() - eff_l) / 60)
+                light_ongoing_since = ls
         except Exception:
             pass
 
@@ -410,10 +425,11 @@ def pulse():
         if downs:
             worst = max(downs, key=lambda x: x[0])
             extra = f" ({worst[2]})" if worst[2] else ""
+            start_ts = worst[1] - timedelta(minutes=worst[0])
             parts.append(f"• Самый долгий простой: {_fmt_minutes(worst[0])} — "
-                         f"{local_time(worst[1].timestamp())[:5]}{extra}")
+                         f"начался {local_time(start_ts.timestamp())[:5]}{extra}")
         listing = "; ".join(
-            f"{local_time(ts.timestamp())[:5]} ({_fmt_minutes(m)}"
+            f"{local_time((ts - timedelta(minutes=m)).timestamp())[:5]} ({_fmt_minutes(m)}"
             + (f", {c}" if c else "")
             + (f", вероятно свет" if not c and in_light(ts) else "") + ")"
             for m, ts, c in sorted(downs, key=lambda x: x[1]))
@@ -503,6 +519,17 @@ def _recipient_ok(value):
         return False
 
 
+def save_state_atomic(state):
+    """Атомарная запись состояния: tmp + os.replace. Частичный файл появиться не может,
+    а состояние переживает любой сбой ниже по коду (v5)."""
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, STATE_FILE)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] in ("whoami", "test", "pulse"):
         if sys.argv[1] == "test":
@@ -532,12 +559,16 @@ def main():
         return
 
     state = {"status": None, "down_since": None, "fail_count": 0, "first_fail_ts": None}
+    state_corrupt = None
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE, encoding="utf-8") as f:
                 state = json.load(f)
-        except Exception:
-            pass
+            if not isinstance(state, dict):
+                raise ValueError("содержимое state.json не объект")
+        except Exception as e:
+            state_corrupt = str(e)[:120]
+            append_event("STATE_CORRUPT", reason=state_corrupt)
 
     prev_status = state.get("status")
     down_since = state.get("down_since")
@@ -546,11 +577,13 @@ def main():
 
     if prev_status is None:
         # первый запуск: фиксируем состояние, сообщаем разово
+        corrupt_note = (f"\n⚠️ state.json был повреждён ({state_corrupt}) — история счётчиков потеряна."
+                        if state_corrupt else "")
         if alive:
-            send(f"👋 Вахтёр запущен. Дом: в сети ({info}).")
+            send(f"👋 Вахтёр запущен. Дом: в сети ({info}).{corrupt_note}")
         else:
             send(f"👋 Вахтёр запущен. Первая проверка не прошла ({info}). "
-                 f"Тревога — после {FAIL_THRESHOLD} неудач подряд.")
+                 f"Тревога — после {FAIL_THRESHOLD} неудач подряд.{corrupt_note}")
         state["status"] = "UP"
         if not alive:
             fail_count, first_fail_ts = 1, now_ts
@@ -581,7 +614,9 @@ def main():
         if fail_count == 1 or not state.get("last_cause"):
             # классификация причины: свет — по последнему известному состоянию датчика,
             # остальное — по тексту ошибки (снаружи точнее не узнать)
-            state["last_cause"] = classify_cause(info, state.get("light_state"))
+            state["last_cause"] = classify_cause(info, state.get("light_state"),
+                                                 light_off_since=state.get("light_off_since"),
+                                                 fail_ts=now_ts)
         if prev_status == "DOWN":
             # тревога уже объявлена: фиксируем продолжение простоя
             state["down_since"] = down_since or first_fail_ts
@@ -608,6 +643,10 @@ def main():
         else:
             print(f"Неудачная проверка {fail_count}/{FAIL_THRESHOLD}: {info} — ждём, тревога по порогу {FAIL_THRESHOLD}")
         # обновляем поля, не стирая световые
+
+    # раннее сохранение (v5): если ниже что-то упадёт — статус и alarm_pushed уже на диске,
+    # повторная тревога при следующем прогоне не отправится
+    save_state_atomic(state)
 
     # сквозные счётчики сбоев (перезаписываются в любом сценарии)
     state["fail_count"] = fail_count
@@ -688,8 +727,7 @@ def main():
         else:
             print("Свет: самопроверка не читается/протухла/без поля — прогон пропущен, состояние не трогаем")
 
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False)
+    save_state_atomic(state)
     final_status = state.get("status") or "UP"
     print(f"Состояние: {final_status}; проверка: {'успех' if alive else 'неудача'} ({info}); "
           f"неудач подряд: {fail_count}/{FAIL_THRESHOLD}; сохранено в {STATE_FILE}")
