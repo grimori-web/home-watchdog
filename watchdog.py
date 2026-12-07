@@ -374,6 +374,7 @@ def pulse():
 
     net_ongoing = None
     light_ongoing = None
+    light_ongoing_since = None
     ongoing_cause = ""
     if os.path.exists(STATE_FILE):
         try:
@@ -388,6 +389,7 @@ def pulse():
                 ls = st["light_off_since"]
                 if ls > window_start.timestamp():
                     light_ongoing = int((now.timestamp() - ls) / 60)
+                    light_ongoing_since = ls
         except Exception:
             pass
 
@@ -423,6 +425,9 @@ def pulse():
         if lights or light_ongoing:
             parts.append(f"• Свет: отключений {len(lights) + (1 if light_ongoing else 0)}, "
                          f"суммарно без света {_fmt_minutes(total_light)}")
+        if light_ongoing:
+            parts.append(f"• ⚡ Сейчас без света: {_fmt_minutes(light_ongoing)} и продолжается"
+                         + (f" (с {local_time(light_ongoing_since)})" if light_ongoing_since else ""))
         if blips:
             parts.append(f"• Мигания релея: {len(blips)} (суммарно {_fmt_minutes(total_blip)}) — "
                          f"короткие сбои пути GitHub→релей, тревоги не поднимались")
