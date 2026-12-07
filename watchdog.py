@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# v5.1 (07.12.2026): крон 5→3 мин (workflow), FAIL_THRESHOLD 4→7 (та же задержка тревоги ~21 мин),
+# световой порог = 2 РАЗНЫХ пуша home-state (ответ о свете ~5–9 мин вместо 15–20).
 # v5 (07.12.2026): атомарная запись state.json (tmp+replace), контроль повреждённого state,
 # обрезка длительностей пульса по окну 7 дней, время НАЧАЛА простоя в перечне,
 # продолжающиеся простои от границы окна, причина «питание» не ставится, если сеть легла раньше света.
@@ -58,11 +60,11 @@ STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
 
-LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "3"))  # проверок подряд (~15 мин)
+LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "2"))  # РАЗНЫХ пуша home-state подряд (3 мин между пушами)
 LIGHT_STATE_MAX_AGE = int(os.environ.get("LIGHT_STATE_MAX_AGE", "900"))  # сек; свежесть самопроверки как источника света
 PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
 GH_REPO = os.environ.get("GH_REPO", "grimori-web/home-watchdog")
-FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "4"))  # неудачных проверок ПОДРЯД до тревоги; поднято с 3 (04.12): 4 окна SSL по 8/8/13/19 мин за один день — порог 4 отсеивает мелочь, реальный простой дома проходит и через 5+
+FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "7"))  # неудачных проверок ПОДРЯД до тревоги; крон 3 мин (07.12) — 7 прогонов ≈ 21 мин, та же задержка, что была при 4×5
 
 # Перекрёстная самопроверка дома (вариант А, 04.12): wake-report на роутере раз в 5 минут
 # сам дергает дом-адрес изнутри и пишет home-state.json в репозиторий. Вахтёр при пороге
@@ -712,17 +714,24 @@ def main():
                     send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
                          f"Всё восстановилось.")
                     append_event("LIGHT_ON", mins=mins)
-                state.update(light_state="ON", light_checks=0, light_off_since=None)
+                state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
             else:
-                checks = state.get("light_checks", 0) + 1
-                state["light_checks"] = checks
-                print(f"Счётчик света (самопроверка роутера): {checks}/{LIGHT_THRESHOLD}")
+                # v5.1: считаем РАЗНЫЕ пуша home-state (ts меняется), а не прогоны вахтёра —
+                # один и тот же пуш не должен насчитывать порог сам на себя при частом кроне
+                push_ts = int(hs_raw.get("ts") or 0)
+                if push_ts != state.get("light_seen_ts"):
+                    checks = state.get("light_checks", 0) + 1
+                    state["light_checks"] = checks
+                    state["light_seen_ts"] = push_ts
+                else:
+                    checks = state.get("light_checks", 0)
+                print(f"Счётчик света (свежие пуша home-state): {checks}/{LIGHT_THRESHOLD}")
                 if checks >= LIGHT_THRESHOLD:
                     state["light_state"] = "OFF"
                     state["light_off_since"] = state.get("light_off_since") or now_ts
                     if prev_light != "OFF":
                         send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
-                             f"не видны ~{LIGHT_THRESHOLD * 5} мин. Сеть жива, отрезан только свет.")
+                             f"не видны в Wi-Fi сети. Сеть жива, отрезан только свет.")
                         append_event("LIGHT_OFF", reason="router_on_ups")
         else:
             print("Свет: самопроверка не читается/протухла/без поля — прогон пропущен, состояние не трогаем")
