@@ -1,1 +1,1 @@
-{"status": "UP", "down_since": null, "light_checks": 2, "light_state": "ON", "light_off_since": null, "fail_count": 0, "first_fail_ts": null, "last_fail_reason": "", "last_cause": "канал", "alarm_pushed": false, "hb_warned": false, "srv_warned": false}
+{"status": "UP", "down_since": null, "light_checks": 3, "light_state": "OFF", "light_off_since": 1796633437, "fail_count": 0, "first_fail_ts": null, "last_fail_reason": "", "last_cause": "канал", "alarm_pushed": false, "hb_warned": false, "srv_warned": false}
