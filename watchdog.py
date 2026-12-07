@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# v5.2 (07.12.2026): гарантия доставки — send() 3 попытки с паузами, критичные сообщения
+# (аларм DOWN, свет, heartbeat, сервер, «вернулся») повторяются каждым прогоном, пока не дойдут;
+# событие TG_FAIL в журнале; подавление «путь» корректно снимается, если дом помер при живом пути.
 # v5.1 (07.12.2026): крон 5→3 мин (workflow), FAIL_THRESHOLD 4→7 (та же задержка тревоги ~21 мин),
 # световой порог = 2 РАЗНЫХ пуша home-state (ответ о свете ~5–9 мин вместо 15–20).
 # v5 (07.12.2026): атомарная запись state.json (tmp+replace), контроль повреждённого state,
@@ -260,25 +263,31 @@ def channel():
 
 
 def send(text):
-    """Отправить сообщение в выбранный канал. Без настроек — печать в лог."""
+    """Отправить сообщение в выбранный канал. Возвращает True, если доставлено
+    (или канал не настроен — режим лога), False — если все 3 попытки провалились (v5.2)."""
     print("MSG:", text)
     ch = channel()
     if not ch:
         print("(канал не задан — только печать в лог)")
-        return
-    try:
-        if ch == "telegram":
-            if not TELEGRAM_CHAT_ID:
-                print("(TELEGRAM_CHAT_ID не задан — только печать в лог)")
-                return
-            telegram_send(text)
-        else:
-            if not MAX_USER_ID:
-                print("(MAX_USER_ID не задан — только печать в лог)")
-                return
-            max_send(text)
-    except Exception as e:
-        print("ОШИБКА отправки:", str(e)[:200])
+        return True
+    for attempt in range(1, 4):
+        try:
+            if ch == "telegram":
+                if not TELEGRAM_CHAT_ID:
+                    print("(TELEGRAM_CHAT_ID не задан — только печать в лог)")
+                    return True
+                telegram_send(text)
+            else:
+                if not MAX_USER_ID:
+                    print("(MAX_USER_ID не задан — только печать в лог)")
+                    return True
+                max_send(text)
+            return True
+        except Exception as e:
+            print(f"ОШИБКА отправки (попытка {attempt}/3):", str(e)[:200])
+            if attempt < 3:
+                time.sleep(2 ** attempt)
+    return False
 
 
 def whoami():
@@ -591,14 +600,22 @@ def main():
             fail_count, first_fail_ts = 1, now_ts
         append_event("START", reason=info)
     elif alive:
-        if prev_status == "DOWN" and down_since:
+        if (prev_status == "DOWN" or state.get("up_notify_pending")) and down_since:
             mins = max(1, (now_ts - down_since) // 60)
             # пушим «вернулся» только если аларм реально уходил в Telegram;
             # подавленное окно пути закрывается молча — но с событием в журнале
-            if state.get("alarm_pushed", True):
-                send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
-                     f"(с {local_time(down_since)}).")
-            append_event("UP", mins=mins, cause=state.get("last_cause", ""))
+            if state.get("alarm_pushed", True) or state.get("up_notify_pending"):
+                if send(f"✅ Дом вернулся в сеть в {local_time(now_ts)}. Недоступен был ~{mins} мин "
+                        f"(с {local_time(down_since)})."):
+                    append_event("UP", mins=mins, cause=state.get("last_cause", ""))
+                    state["down_since"] = None
+                    state["up_notify_pending"] = False
+                else:
+                    # сообщение не ушло — down_since сохраняем, повтор на следующем прогоне (v5.2)
+                    append_event("TG_FAIL", reason="UP")
+            else:
+                append_event("UP", mins=mins, cause=state.get("last_cause", ""))
+                state["down_since"] = None
         elif fail_count > 0:
             # сбой был, но до тревоги не дотянул — «мигание» транспорта, без тревоги
             blip = max(1, (now_ts - (first_fail_ts or now_ts)) // 60)
@@ -607,8 +624,10 @@ def main():
             print(f"Мигание закрылось без тревоги: серия ~{blip} мин (счётчик был {fail_count}/{FAIL_THRESHOLD}).")
         # обновляем поля, не стирая световые (light_state/light_checks/light_off_since)
         state["status"] = "UP"
-        state["down_since"] = None
+        if not state.get("up_notify_pending"):
+            state["down_since"] = None
         state["alarm_pushed"] = False
+        state["alarm_suppressed"] = False
         fail_count, first_fail_ts = 0, None
     else:
         fail_count += 1
@@ -622,6 +641,19 @@ def main():
         if prev_status == "DOWN":
             # тревога уже объявлена: фиксируем продолжение простоя
             state["down_since"] = down_since or first_fail_ts
+            if not state.get("alarm_pushed"):
+                # тревога ещё не дошла. Если она была подавлена («путь») и путь жив по-прежнему —
+                # тишина; как только подавление снялось (путь ожил, а дом помер) — аларм обязателен (v5.2)
+                suppressed_now = state.get("alarm_suppressed") and home_self_ok() is True
+                if not suppressed_now:
+                    state["alarm_suppressed"] = False
+                    alarm_text = (f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
+                                  f"Неудачных проверок подряд: {fail_count}.")
+                    if send(alarm_text):
+                        state["alarm_pushed"] = True
+                        append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
+                    else:
+                        append_event("TG_FAIL", reason="DOWN")
             print(f"Простой продолжается: ~{(now_ts - state['down_since']) // 60} мин "
                   f"(неудачных проверок: {fail_count}).")
         elif fail_count >= FAIL_THRESHOLD:
@@ -632,14 +664,20 @@ def main():
                 state["status"] = "DOWN"
                 state["down_since"] = first_fail_ts
                 state["alarm_pushed"] = False
+                state["alarm_suppressed"] = True
                 append_event("DOWN", reason=info, cause="путь (дом жив изнутри)")
                 print("Аларм подавлен: изнутри дом жив (самопроверка роутера свежая) — "
                       "сбой на пути GitHub→релей. В Telegram тишина, факт в журнале.")
             else:
-                state["alarm_pushed"] = True
-                send(f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
-                     f"Неудачных проверок подряд: {fail_count}.")
-                append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
+                alarm_text = (f"🚨 Дом недоступен с {local_time(first_fail_ts)}: {WATCH_URL} не отвечает ({info}). "
+                              f"Неудачных проверок подряд: {fail_count}.")
+                if send(alarm_text):
+                    state["alarm_pushed"] = True
+                    state["alarm_suppressed"] = False
+                    append_event("DOWN", reason=info, cause=state.get("last_cause", ""))
+                else:
+                    # тревога не дошла — alarm_pushed остаётся False, повтор на следующем прогоне (v5.2)
+                    append_event("TG_FAIL", reason="DOWN")
                 state["status"] = "DOWN"
                 state["down_since"] = first_fail_ts
         else:
@@ -673,14 +711,19 @@ def main():
                 if not state.get("hb_warned"):
                     append_event("HB_STALE", mins=hb_age)
                     if state.get("status") != "DOWN":
-                        send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
-                             f"(сеть дома или крон wake-report?).")
-                    state["hb_warned"] = True
+                        if send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
+                                f"(сеть дома или крон wake-report?)."):
+                            state["hb_warned"] = True
+                    else:
+                        state["hb_warned"] = True
             else:
                 if state.get("hb_warned"):
-                    send("🔄 Роутер снова отчитывается (самопроверка свежая).")
-                    append_event("HB_OK")
-                state["hb_warned"] = False
+                    if send("🔄 Роутер снова отчитывается (самопроверка свежая)."):
+                        append_event("HB_OK")
+                        state["hb_warned"] = False
+                    # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                else:
+                    state["hb_warned"] = False
 
         # контроль отчётов мониторинг-сервера (monitor-state.json, пуш ежечасно)
         # по тому же принципу: один раз предупредили — молчим до восстановления
@@ -694,14 +737,17 @@ def main():
             if srv_age > MON_STALE_MIN:
                 if not state.get("srv_warned"):
                     append_event("SRV_STALE", mins=srv_age)
-                    send(f"🖥 Мониторинг-сервер перестал отчитываться: monitor-state не обновлялся "
-                         f"~{srv_age} мин (сервер, сеть или крон).")
-                    state["srv_warned"] = True
+                    if send(f"🖥 Мониторинг-сервер перестал отчитываться: monitor-state не обновлялся "
+                            f"~{srv_age} мин (сервер, сеть или крон)."):
+                        state["srv_warned"] = True
             else:
                 if state.get("srv_warned"):
-                    send("🖥 Мониторинг-сервер снова отчитывается.")
-                    append_event("SRV_OK")
-                state["srv_warned"] = False
+                    if send("🖥 Мониторинг-сервер снова отчитывается."):
+                        append_event("SRV_OK")
+                        state["srv_warned"] = False
+                    # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                else:
+                    state["srv_warned"] = False
 
         # свет: только из самопроверки роутера (wake-report видит Станцию 3 изнутри).
         if isinstance(hs_raw, dict) and hs_raw.get("light") in ("on", "off") \
@@ -711,10 +757,15 @@ def main():
             if light_on:
                 if prev_light == "OFF" and state.get("light_off_since"):
                     mins = max(1, (now_ts - state["light_off_since"]) // 60)
-                    send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
-                         f"Всё восстановилось.")
-                    append_event("LIGHT_ON", mins=mins)
-                state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
+                    if send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
+                            f"Всё восстановилось."):
+                        append_event("LIGHT_ON", mins=mins)
+                        state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
+                    else:
+                        # не дошло — остаёмся в OFF, повтор на следующем прогоне (v5.2)
+                        append_event("TG_FAIL", reason="LIGHT_ON")
+                else:
+                    state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
             else:
                 # v5.1: считаем РАЗНЫЕ пуша home-state (ts меняется), а не прогоны вахтёра —
                 # один и тот же пуш не должен насчитывать порог сам на себя при частом кроне
@@ -727,12 +778,18 @@ def main():
                     checks = state.get("light_checks", 0)
                 print(f"Счётчик света (свежие пуша home-state): {checks}/{LIGHT_THRESHOLD}")
                 if checks >= LIGHT_THRESHOLD:
-                    state["light_state"] = "OFF"
                     state["light_off_since"] = state.get("light_off_since") or now_ts
                     if prev_light != "OFF":
-                        send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
-                             f"не видны в Wi-Fi сети. Сеть жива, отрезан только свет.")
-                        append_event("LIGHT_OFF", reason="router_on_ups")
+                        # свет «OFF» фиксируем только после доставленного сообщения:
+                        # если Telegram не принял — остаёмся в ON и повторяем каждый прогон (v5.2)
+                        if send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
+                                f"не видны в Wi-Fi сети. Сеть жива, отрезан только свет."):
+                            state["light_state"] = "OFF"
+                            append_event("LIGHT_OFF", reason="router_on_ups")
+                        else:
+                            append_event("TG_FAIL", reason="LIGHT_OFF")
+                    else:
+                        state["light_state"] = "OFF"
         else:
             print("Свет: самопроверка не читается/протухла/без поля — прогон пропущен, состояние не трогаем")
 
