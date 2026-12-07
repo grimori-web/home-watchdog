@@ -23,6 +23,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
@@ -40,15 +41,18 @@ jobs:
           WATCH_URL: ${{ secrets.WATCH_URL }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          KEEN_HOST: ${{ secrets.KEEN_HOST }}
-          KEEN_SSH_USER: ${{ secrets.KEEN_SSH_USER }}
-          KEEN_SSH_PASS: ${{ secrets.KEEN_SSH_PASS }}
-          LIGHT_DEVICES: ${{ secrets.LIGHT_DEVICES }}
+          # RCI-секреты (KEEN_*, LIGHT_DEVICES) удалены 07.12: RCI-слой убран из скрипта 05.12
           # аутентифицированные чтения API (5000/час вместо 60/час у общих IP):
           # нужен после появления monitor-state.json (05.12). Если секрет GH_TOKEN не задан —
           # вахтёр работает без него, как раньше.
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-        run: python watchdog.py
+        run: |
+          MODE="${{ github.event.inputs.mode }}"
+          if [ -n "$MODE" ]; then
+            python watchdog.py "$MODE"
+          else
+            python watchdog.py
+          fi
 
       - name: Сохранить состояние
         run: |
@@ -76,3 +80,16 @@ jobs:
             echo "Не удалось отправить состояние за 3 попытки — следующий запуск запишет заново"
             exit 1
           fi
+
+      # если сам прогон упал (не дом, а механизм проверки) — сообщаем об этом,
+      # иначе сбой workflow молча пропадёт до утреннего визита в Actions
+      - name: Уведомление о сбое прогона
+        if: failure()
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -4 -s -m 15 -o /dev/null -w '%{http_code}\n' \
+            "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+            -d chat_id="${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=⚠️ Прогон вахтёра упал с ошибкой — сам механизм проверки не отработал (дом может быть в порядке). Логи: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
