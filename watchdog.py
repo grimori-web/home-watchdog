@@ -577,7 +577,7 @@ def main():
         # первый запуск: подсказываем свой chat_id/user_id, чтобы вписать в секреты
         print(f"Сейчас дом: {'в сети' if alive else 'НЕдоступен'} ({info})")
         whoami()
-        return
+        sys.exit(1)
 
     state = {"status": None, "down_since": None, "fail_count": 0, "first_fail_ts": None}
     state_corrupt = None
