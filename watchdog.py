@@ -556,17 +556,17 @@ def main():
         if sys.argv[1] == "test":
             if not channel():
                 print("Канал не задан — заполните токены в секретах")
-                return
+                sys.exit(1)
             send("🔔 Тест вахтёра: связь с GitHub есть, канал уведомлений работает. Дом на связи.")
         elif sys.argv[1] == "pulse":
             pulse()
         else:
             whoami()
-        return
+        sys.exit(1)
 
     if not WATCH_URL:
         print("WATCH_URL не задан — выходим")
-        return
+        sys.exit(1)
 
     alive, info = check_home()
     now_ts = int(time.time())
@@ -590,7 +590,8 @@ def main():
         except Exception as e:
             state_corrupt = str(e)[:120]
             append_event("STATE_CORRUPT", reason=state_corrupt)
-
+            send(f"⚠️ state.json был повреждён ({state_corrupt}) — счётчики пересозданы.")
+            
     prev_status = state.get("status")
     down_since = state.get("down_since")
     fail_count = int(state.get("fail_count") or 0)
@@ -694,16 +695,17 @@ def main():
         else:
             print(f"Неудачная проверка {fail_count}/{FAIL_THRESHOLD}: {info} — ждём, тревога по порогу {FAIL_THRESHOLD}")
         # обновляем поля, не стирая световые
-
-    # раннее сохранение (v5): если ниже что-то упадёт — статус и alarm_pushed уже на диске,
-    # повторная тревога при следующем прогоне не отправится
-    save_state_atomic(state)
-
-    # сквозные счётчики сбоев (перезаписываются в любом сценарии)
+   
+    # счётчики — до раннего save (v5.3): краш между сохранениями не откатывает счётчик
+      # сквозные счётчики сбоев (перезаписываются в любом сценарии)
     state["fail_count"] = fail_count
     state["first_fail_ts"] = first_fail_ts
     state["last_fail_reason"] = "" if alive else info
-
+  
+    # раннее сохранение (v5): если ниже что-то упадёт — статус и alarm_pushed уже на диске,
+    # повторная тревога при следующем прогоне не отправится
+    save_state_atomic(state)
+    
     # --- после живой проверки: heartbeat + свет (один запрос к API на оба контроля) ---
     # Работает только когда дом жив: при DOWN дублировать факты не нужно — аларм уже послан.
     if alive:
@@ -721,6 +723,9 @@ def main():
             if hb_age > HB_STALE_MIN:
                 if not state.get("hb_warned"):
                     append_event("HB_STALE", mins=hb_age)
+                    # световой слой зависит от живости wake-report: пока самопроверка протухла,
+                    # счётчик света заморожен — фиксируем зазор данных (v5.3)
+                    append_event("LIGHT_STALE", mins=hb_age)
                     if state.get("status") != "DOWN":
                         if send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
                                 f"(сеть дома или крон wake-report?)."):
