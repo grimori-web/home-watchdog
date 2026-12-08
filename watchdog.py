@@ -19,7 +19,7 @@
     MAX:      MAX_TOKEN + MAX_USER_ID
 
 Режимы:
-    python watchdog.py          — обычная проверка (по расписанию, каждые 3 минуты)
+    python watchdog.py          — обычная проверка (по расписанию, каждые 5 минут)
     python watchdog.py test     — тест доставки сообщения
     python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
     python watchdog.py pulse    — недельный отчёт: сеть (падения/простой), свет и мигания релея
