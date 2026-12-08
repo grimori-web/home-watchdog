@@ -562,7 +562,7 @@ def main():
             pulse()
         else:
             whoami()
-        sys.exit(1)
+        return
 
     if not WATCH_URL:
         print("WATCH_URL не задан — выходим")
