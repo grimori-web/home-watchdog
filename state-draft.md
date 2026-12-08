@@ -35,3 +35,40 @@
 - container_name json-exporter (имя контейнера без имени — проверить compose).
 - Перенос пульса на сервер — «подумаю».
 - Строка «⚡ сейчас без света» в пульсе — «на рассмотрении».
+
+## 08.12.2026 — вечер: кит внедрён, runner в бою
+
+### Роутер (/opt/home/watchdog)
+- wake-report.sh v3.4.1 — в бою; home-state.json каждые 3 мин (крон */3 без изменений)
+- bkup-config.sh v2.4 — крон 04:17; при HTTP 409/422: GET sha → PUT с sha (обновление дневного файла);
+  при сбое PUT → попытка TG, при TOK≠200 → письмо в mail.outbox
+- откаты: *.sh.bak-0812
+- почтовый ящик: mail.outbox на роутере (строки «<unix_ts>|<текст>»), mail-ack.json в репо
+  home-watchdog (вахтёр, cap 500 id), MAIL_MAX=20, жизнь письма 48 ч, id = unix-время
+- знатный шум: grep на роутере ругается на libpcre2-8.so.0 — косметика, не фейл
+
+### Runner (Beget 85.198.100.79)
+- runner v2.338.2, /opt/runner, юзер ghrunner, имя jinpyjxezu, лейблы beget,vahter
+- systemd: actions.runner.grimori-web-home-watchdog.jinpyjxezu.service (enabled, переживает ребут)
+- swap: /swapfile 1G (+ fstab)
+- watchdog.yml: runs-on: [self-hosted, beget]
+- замер 08.12: dispatch → старт джобы = 4–5 с; длительность джобы 17–36 с (облако было ~7 с, не критично)
+
+### Триггер
+- cron-job.org: custom cron «*/3 * * * *», зона Europe/Moscow (заменил пресет 5 мин);
+  dispatch-джиттер до ~1 мин — норма
+
+### LTE-резерв
+- CdcEthernet0 = Huawei E3372-325 (TTK, 250-54), приоритет 350; ISP (GigabitEthernet1) = 700 → failover автоматический
+- LTE = CGNAT (wwan 100.64/10): входящих нет; KeenDNS relay работает, внешние проверки зелёные
+- policy «ВПН» (mark ffffaaa, table 4096): 0.0.0.0/0 → CdcEthernet0 — модем греется постоянным трафиком
+- проверено 08.12 21:12: GitHub через LTE доступен (внешний IP 188.128.76.188), api.telegram.org через LTE заблокирован
+
+### Известные ограничения / SPOF
+- runner один = SPOF: при смерти runner'а джобы висят в очереди, вахтёр молчит.
+  Откат: runs-on: ubuntu-latest (5 мин). Страховочный второй путь — план развития.
+- scp на роутер: scp -O -P 222 (sftp-server нет); порт в scp — флагом -P, у ssh — -p
+
+### Инцидент 21:12–21:15 (живое подтверждение)
+- ISP умер ~21:12, резерв 3 мин; свет не мигал, ИБП не разряжен (ups_on_battery=0)
+- mode=reserve → main; оба доклада доставлены в TG (21:15 и после); прогоны cron не прервались
