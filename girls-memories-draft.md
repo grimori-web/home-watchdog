@@ -39,6 +39,15 @@
 - План по батарее (решение Димы 08.12): вести `ups_record_min` (рекорд максимальной
   сессии) и `ups_remaining_min = рекорд − elapsed` до появления точных данных; вольтметр
   на самодельном ИБП (попросил мастера) + Shelly Plug M → точный расчёт в v3.5.
+  
+## Мониторинг-сервер Beget (85.198.100.79) — на 08.12.2026
+- Beget, Москва, 1 ядро / 2 ГБ RAM / 15 ГБ NVMe, 22 ₽/день, посуточная. Ubuntu 26.04.1. Пользователь dima (sudo); root и парольный SSH отключены, вход только по ключу ed25519; ufw — только SSH; fail2ban на sshd. Дом → сервер: 27 мс, ноль потерь.
+- Стек в ~/monitoring (docker-compose): Prometheus, Grafana, Alertmanager, blackbox, node-exporter, json-exporter — всё на 127.0.0.1, restart unless-stopped. Снаружи только Caddy (80/443) → Grafana: https://graf.grimori-home.ru (LE-сертификат жив, домен 199 ₽/год в Beget).
+- Дашборд «Дом и крепость»: питание дома (🔋/🔌), свет, возраст данных home-state, CPU/память/диск сервера.
+- Сертифицировано вживую: алерты Firing/Resolved в TG; дедов выключатель сервера (SRV_STALE 91 мин → SRV_OK); fail2ban-джейл Grafana (5 промахов → бан, вкл. вариант %6Cogin).
+- Кит v4 применён 07.12: пины prometheus 3.16.0 / AM 0.35.1 / grafana 13.3.2 + digest трёх экспортеров, лимиты логов 10m×3, алерты for:12m, inhibit SiteDown→SiteSlow, роллинг Caddy 20mb×2. Все 7 целей up, 4 правила inactive.
+- TG-токен перегенерирован 07.12: GitHub Secrets + alertmanager.yml + роутер tg.token.
+- Вечер 08.12 — план: self-hosted runner на Beget (systemd-сервис, отдельный юзер, проверка swap — стек ~1.3 ГБ + runner ~300 МБ из 2 ГБ, лейбл в репо, runs-on: self-hosted, запрет форк-PR + approval для чужих запусков, живой mode=test с замером задержки); затем калибровка — крон роутера */2, свет ≈4 мин, FAIL_THRESHOLD=7 не трогать.
 
 ## Уроки и грабли (краткий список)
 - GitHub raw.githubusercontent кэширует до ~5 мин — свежесть сверять через API commits.
