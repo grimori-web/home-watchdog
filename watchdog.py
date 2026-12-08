@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# v5.3 (08.12.2026): send() разбирает тело ответа канала (ok=false = недоставка, повтор);
+# «✅ вернулся» получил сквозной повтор (up_notify_pending); тихие выходы при пустых секретах
+# стали sys.exit(1); счётчики пишутся до раннего save; LIGHT_STALE при протухшей самопроверке.
 # v5.2 (07.12.2026): гарантия доставки — send() 3 попытки с паузами, критичные сообщения
 # (аларм DOWN, свет, heartbeat, сервер, «вернулся») повторяются каждым прогоном, пока не дойдут;
 # событие TG_FAIL в журнале; подавление «путь» корректно снимается, если дом помер при живом пути.
@@ -196,7 +199,9 @@ def telegram_send(text):
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        resp.read()
+        body = json.loads(resp.read())
+    if body.get("ok") is not True:
+        raise RuntimeError(f"Telegram ответил ok=false: {str(body)[:120]}"))
 
 
 def telegram_whoami():
@@ -226,7 +231,12 @@ def max_send(text):
                                  headers={"Authorization": MAX_TOKEN,
                                           "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        resp.read()
+        try:
+            body = json.loads(resp.read())
+        except Exception:
+            return
+        if body.get("ok") is False:
+            raise RuntimeError(f"MAX ответил ok=false: {str(body)[:120]}")
 
 
 def max_get(path):
@@ -613,6 +623,7 @@ def main():
                 else:
                     # сообщение не ушло — down_since сохраняем, повтор на следующем прогоне (v5.2)
                     append_event("TG_FAIL", reason="UP")
+                    state["up_notify_pending"] = True
             else:
                 append_event("UP", mins=mins, cause=state.get("last_cause", ""))
                 state["down_since"] = None
