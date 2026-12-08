@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# v5.4 (08.12.2026): почтовый ящик — process_mail() в конце прогона: читает mail-outbox.txt
+# (исходящие роутера, строки «<unix_ts>|<текст>»), доставляет недоставленное в канал и пишет
+# квитанцию mail-ack.json {"read":[...]} (до 500 последних id; git-пуш увезёт её в репо).
+# Владение файлами: outbox пишет только роутер, квитанцию — только вахтёр; гонок нет.
+# Недоставленное не квитуется — повтор на следующем прогоне. Почта — ПОСЛЕ тревожной логики.
 # v5.3 (08.12.2026): send() разбирает тело ответа канала (ok=false = недоставка, повтор);
 # «✅ вернулся» получил сквозной повтор (up_notify_pending); тихие выходы при пустых секретах
 # стали sys.exit(1); счётчики пишутся до раннего save; LIGHT_STALE при протухшей самопроверке.
@@ -19,7 +24,7 @@
     MAX:      MAX_TOKEN + MAX_USER_ID
 
 Режимы:
-    python watchdog.py          — обычная проверка (по расписанию, каждые 5 минут)
+    python watchdog.py          — обычная проверка (по расписанию, каждые 3 минуты)
     python watchdog.py test     — тест доставки сообщения
     python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
     python watchdog.py pulse    — недельный отчёт: сеть (падения/простой), свет и мигания релея
@@ -92,6 +97,11 @@ MON_STALE_MIN = int(os.environ.get("MON_STALE_MIN", "90"))  # час пуша + 
 # вместо 60/час без токена. С двумя файлами за прогон уже рискуем рейтинг-лимитом
 # общих раннеров (срыв 05.12 01:07) — токен снимает вопрос целиком.
 GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
+
+# --- почтовый ящик роутера (v5.4) ---
+MAIL_OUTBOX_FILE = os.environ.get("MAIL_OUTBOX_FILE", "mail-outbox.txt")
+MAIL_ACK_FILE = os.environ.get("MAIL_ACK_FILE", "mail-ack.json")
+MAIL_ACK_KEEP = int(os.environ.get("MAIL_ACK_KEEP", "500"))  # сколько id держать в квитанции
 
 
 def gh_json(path):
@@ -309,6 +319,25 @@ def whoami():
         telegram_whoami()
     else:
         max_whoami()
+
+
+def gh_text(path):
+    """str/None/"error": содержимое файла как текст. None = 404 (файла нет)."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"}
+    if GH_TOKEN:
+        headers["Authorization"] = f"Bearer {GH_TOKEN}"
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GH_REPO}/contents/{path}", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+        return base64.b64decode(data["content"]).decode("utf-8")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        return "error"
+    except Exception:
+        return "error"
 
 
 def local_time(ts):
@@ -549,6 +578,53 @@ def save_state_atomic(state):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, STATE_FILE)
+
+
+def process_mail():
+    """Почтовый ящик (v5.4): доставить исходящие роутера и оставить квитанцию.
+    mail-outbox.txt — пишет ТОЛЬКО роутер (wake-report/bkup): строки «<unix_ts>|<текст>».
+    mail-ack.json — пишет ТОЛЬКО вахтёр: {"read": [ts, ...]} (до MAIL_ACK_KEEP последних).
+    Права владения разведены — пуш-гонки исключены. Отправка — тем же send() с 3 попытками;
+    недоставленное не квитуется и повторится на следующем прогоне."""
+    if channel() is None:
+        return
+    raw = gh_text(MAIL_OUTBOX_FILE)
+    if raw is None:
+        return
+    if raw == "error":
+        print("Почта: не смог прочитать mail-outbox.txt (сбой API) — пропуск прогона")
+        return
+    ack = gh_json(MAIL_ACK_FILE)
+    read_ids = set()
+    if isinstance(ack, dict) and isinstance(ack.get("read"), list):
+        read_ids = {int(x) for x in ack["read"] if isinstance(x, (int, float))}
+    sent_ids = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        ts, sep, text = line.partition("|")
+        if not sep:
+            continue
+        try:
+            mid = int(ts.strip())
+        except ValueError:
+            continue
+        text = text.strip()
+        if not text or mid in read_ids:
+            continue
+        if send(text):
+            sent_ids.append(mid)
+        # иначе: не квитуем — вахтёр повторит на следующем прогоне
+    if not sent_ids:
+        return
+    merged = sorted(read_ids | set(sent_ids))[-MAIL_ACK_KEEP:]
+    payload = json.dumps({"read": merged}, ensure_ascii=False)
+    tmp = MAIL_ACK_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(payload + "\n")
+    os.replace(tmp, MAIL_ACK_FILE)
+    print(f"Почта: доставлено {len(sent_ids)}, в квитанции {len(merged)} id.")
 
 
 def main():
@@ -808,6 +884,9 @@ def main():
                         state["light_state"] = "OFF"
         else:
             print("Свет: самопроверка не читается/протухла/без поля — прогон пропущен, состояние не трогаем")
+
+    # почтовый ящик роутера — ПОСЛЕ тревожной логики: алармы важнее, чем доклады
+    process_mail()
 
     save_state_atomic(state)
     final_status = state.get("status") or "UP"
