@@ -201,7 +201,7 @@ def telegram_send(text):
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
         body = json.loads(resp.read())
     if body.get("ok") is not True:
-        raise RuntimeError(f"Telegram ответил ok=false: {str(body)[:120]}"))
+        raise RuntimeError(f"Telegram ответил ok=false: {str(body)[:120]}")
 
 
 def telegram_whoami():
