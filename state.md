@@ -39,6 +39,19 @@
 
 ## 08.12.2026 — вечер: кит внедрён, runner в бою
 
+### День 0 TheCrownedClown — выполнен (21:40–22:17)
+- Закалка: ключ dima@desktop (root+dima), юзер dima+sudo, hostname,
+  apt full-upgrade, unattended-upgrades+fail2ban, ufw 22/80/443,
+  drop-in 99-hardening.conf (PermitRootLogin prohibit-password, PasswordAuthentication no).
+- Грабля: 50-cloud-init.conf (PasswordAuthentication yes) перебивал 99-файл
+  (правило «первое значение выигрывает») — удалён; проверено: парольная дверь закрыта.
+- DNS git.grimori-home.ru → 45.83.26.50 резолвится. Ноут-ключ — дописать в оба authorized_keys позже.
+
+### Мониторинг TCC — добавлен (22:25–22:34)
+- Джоба blackbox_icmp_tcc: 30s, icmp, 45.83.26.50, label group=forgejo (prometheus.yml).
+- SiteDown: expr теперь probe_success{group!="forgejo"} == 0; новый аларм TCCDown (for: 1m, critical).
+- Живо: probe_success=1, пинг 26,5 мс Москва→Хельсинки.
+  
 ### Роутер (/opt/home/watchdog)
 - wake-report.sh v3.4.1 — в бою; home-state.json каждые 3 мин (крон */3 без изменений)
 - bkup-config.sh v2.4 — крон 04:17; при HTTP 409/422: GET sha → PUT с sha (обновление дневного файла);
