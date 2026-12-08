@@ -19,7 +19,7 @@
     MAX:      MAX_TOKEN + MAX_USER_ID
 
 Режимы:
-    python watchdog.py          — обычная проверка (по расписанию, каждые 3 минут)
+    python watchdog.py          — обычная проверка (по расписанию, каждые 3 минуты)
     python watchdog.py test     — тест доставки сообщения
     python watchdog.py whoami   — показать, кто писал боту (найти chat_id/user_id)
     python watchdog.py pulse    — недельный отчёт: сеть (падения/простой), свет и мигания релея
@@ -697,7 +697,7 @@ def main():
         # обновляем поля, не стирая световые
    
     # счётчики — до раннего save (v5.3): краш между сохранениями не откатывает счётчик
-      # сквозные счётчики сбоев (перезаписываются в любом сценарии)
+    # сквозные счётчики сбоев (перезаписываются в любом сценарии)
     state["fail_count"] = fail_count
     state["first_fail_ts"] = first_fail_ts
     state["last_fail_reason"] = "" if alive else info
