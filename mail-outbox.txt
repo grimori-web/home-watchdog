@@ -1,1 +1,0 @@
-1796751145|⚠️ bkup-config: не смог загрузить конфиг в grimori-web/home-watchdog-backups (HTTP 422). Проверь gh.token/права и доступ к GitHub.
