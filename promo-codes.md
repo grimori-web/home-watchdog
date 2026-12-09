@@ -17,11 +17,10 @@
 ### «Расколотая битвой синева небес» — игра исключена из проверки 07.12.2026
 MEDUZA777, VIP999, пригласительный 399ZGA.
 
-## Известные, статус неизвестен
+## Известные, статус проверенные
 ### Solo Leveling: Arise — базовый список (известен с 26.11.2026)
 BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS, ENDLESSAR1SE, BEYONDUPD4TE, CMN0TE09, 4D4N_M0N4RCH, Hoppychuseok, Dianamite, MONARCH0FFANGS, BUST3R_J00HEE, Fireitup, Itsmonarchintime, M0narciscoming0730, NIGHTISCOMING0702, AGNESASCENDS, BEYONDTHEGATE, Liuzhiganggang, Listenherebuster, DEVN0T3_BU5T, GWARISE0508, OREARAXGW, SLA_2ND_ANN1V, GREATSUCCESSOR, M0REART1FACT, OREARA2NDANNIV, SLCONGRATS2026, t0th3m0on, Welc0me_SLC, DevNoTe_Eve, EV0_ST4RT, WELOVEYOU2000, PBGIFT, DEVN0te_APR1L, 2601_DEVNOTE, 11DEVNOTE11, NeWLIGHTBuster, JOOHEEARDME, JACKIEISTHEBEST, ZULP5WWJ6IHA, WORLD1STLEVELUP, THXSLVARISETHX, HUNTERCOSTUME, 100DAYTHX, 0912BARANISCOMING, NEWSTORYBARAN, 100DAYSWITHU, GUILDMEUP, WELOVEHUNTER, DEVNOTEBARAN, SLASUMMEREVENT, SEEUAGAIN, IDLECOLLABEVENT, THANKFORFEEDBACK, JUN3UDCODE, JULYUDC0D3, OREARA1STANNIV.
 Статусы по источникам (GuidesGame): истекли BEYONDAR1SE, GOATGUNHEE, Hoppychuseok, VELVETYFIROWEEN (29.11), CMN0TE09 (27.11), DALUGOPLAYNOW (05.12). Активны: THALIACODEROSSI, NOVUDCOUP (оба до 17.12.2026). Остальные — без отметок от Димы.
-### Позднее найденные SLA: NOVUDCOUP (10 билетов особого призыва), DALUGOPLAYNOW (100 ключей, 200 полирующего раствора, истёк 05.12), THALIACODEROSSI (10 билетов особого призыва) — срок до 17.12.2026; источники vk.ru/arise_sololeveling, vkplay.ru. Отправлены 01.12.2026.
 
 ## Отправленные, ожидают подтверждения Димы
 ### Black Desert Online (RU PC; активация: в игре Esc → Поддержка (F11) → Купоны или на сайте; награды — на внутриигровую почту B; 1 раз на аккаунт)
