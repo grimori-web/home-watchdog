@@ -3,22 +3,22 @@
 Правило: любое изменение параметров системы сначала попадает сюда, потом в память.
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
-## Версии (на 08.12.2026)
-- `watchdog.py` — **v5.3**: строгий парсинг ответов каналов (ok=false = недоставка → повтор),
-  сквозной повтор «✅ вернулся» (up_notify_pending), sys.exit(1) при пустых секретах/битом адресате,
-  счётчики до раннего save, LIGHT_STALE при протухшей самопроверке, STATE_CORRUPT → TG-сообщение.
-- `wake-report.sh` (роутер) — **v3.4**: notify ×3 с проверкой HTTP 200, light_known, крон */3.
-- `bkup-config.sh` (роутер) — **v2.2**: приватный приёмник home-watchdog-backups, 04:17 ежедневно.
+## Версии (на 09.12.2026)
+- `watchdog.py` — **v5.4** (в бою с 08.12 14:39): всё из v5.3 + почтовый ящик
+  (mail.outbox → вахтёр → TG) и световые уведомления напрямую с Beget, не через ящик.
+- `wake-report.sh` (роутер) — **v3.4.1**: notify ×3 с проверкой HTTP 200, light_known, крон */3.
+- `bkup-config.sh` (роутер) — **v2.4**: приватный приёмник, 04:17 ежедневно;
+  при 409/422: GET sha → PUT с sha (чинит повторный прогон v2.2).
 - Мониторинг-кит (Beget) — **v4**: пины prom v3.16.0 / AM v0.35.1 / grafana 13.3.2 + digest трёх экспортеров,
   logging 10m×3, алерты for:12m, inhibit SiteDown→SiteSlow, fail2ban (ipset, %6Cogin-вариант в filter.d).
 - TG-токен перегенерирован 07.12 (GitHub Secrets + alertmanager.yml + роутер tg.token).
 
 ## Ритм и пороги
 - Роутер пушит `home-state.json` каждые **3 мин** (cron */3 в Entware).
-- Вахтёр запускается **cron-job.org → workflow_dispatch каждые 5 мин**;
+- Вахтёр запускается **cron-job.org → workflow_dispatch каждые 3 мин** (custom «*/3», с 08.12 вечером);
   schedule-блок в watchdog.yml — мёртвый груз (триггеры только с cron-job.org).
 - bkup-config — 04:17 ежедневно; пульс — воскресенье 21:00 МСК (cron-job.org).
-- `FAIL_THRESHOLD=7` — при 5-минутном ритме **до ~35 мин** до аларма (не 21).
+- `FAIL_THRESHOLD=7` — при 3-минутном ритме **до ~21 мин** до аларма (не 35).
 - `LIGHT_THRESHOLD=2` (пуша home-state) — детекция света ≈ **10–15 мин**.
 - `HB_STALE=30 мин`, `SRV_STALE=90 мин`, `LIGHT_STATE_MAX_AGE=15 мин`.
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
@@ -30,6 +30,7 @@
 - [x] «Почтовый ящик» роутера — mail-outbox.txt + mail-ack.json; первое сквозное письмо и живой инцидент 21:12–21:15.
 - [x] Вычистить schedule-блок из watchdog.yml (08.12).
 - [ ] wake-report v3.5: Shelly Plug M (ватты), `ups_record_min` + `ups_remaining_min`, калибровка по вольтметру.
+      Рекорд АКБ = 310 мин (09.12: сессии 192 и 222 — не побили).
 - [x] Строка «⚡ сейчас без света» — уже в пульсе (v5.3, код проверен 09.12; письма «💡 Свет вернулся / Свет отрублен» шлются напрямую с Beget, живой цикл 08:03–11:15 отработан).
 - [ ] День готовности: json_home → raw git.grimori-home.ru (снять CDN-задержку витрины), дашборд и json-exporter не трогать.
 
@@ -51,6 +52,11 @@
 - Джоба blackbox_icmp_tcc: 30s, icmp, 45.83.26.50, label group=forgejo (prometheus.yml).
 - SiteDown: expr теперь probe_success{group!="forgejo"} == 0; новый аларм TCCDown (for: 1m, critical).
 - Живо: probe_success=1, пинг 26,5 мс Москва→Хельсинки.
+
+### Мониторинг u1host — добавлен (09.12)
+- Джоба blackbox_icmp_u1host → переведена на tcp_connect порт 22 (ICMP отрезан
+  анти-флудом промо-VPS), RTT ~15.4 мс, группа group=exp.
+- Аларм U1Down: for: 2m, warning; SiteDown исключил группу exp.
   
 ### Роутер (/opt/home/watchdog)
 - wake-report.sh v3.4.1 — в бою; home-state.json каждые 3 мин (крон */3 без изменений)
