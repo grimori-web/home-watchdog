@@ -23,7 +23,7 @@ BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS
 Статусы по источникам (GuidesGame): истекли BEYONDAR1SE, GOATGUNHEE, Hoppychuseok, VELVETYFIROWEEN (29.11), CMN0TE09 (27.11), DALUGOPLAYNOW (05.12). Активны: THALIACODEROSSI, NOVUDCOUP (оба до 17.12.2026). 
 Весь список проверен Димой 09.12.2026: использованы или устарели.
 
-## Отправленные, ожидают подтверждения Димы
+## Весь список проверен 10.12.2026 в 6:37.
 ### Black Desert Online (RU PC; активация: в игре Esc → Поддержка (F11) → Купоны или на сайте; награды — на внутриигровую почту B; 1 раз на аккаунт)
 - Сообщены 08.12.2026: официальный набор (обновлён 03.12, срок до техработ 10.12 ~09:00 МСК): PRAZDNIK8LETBDRU (8 лет BDO RU: Печка, Премиум-набор 7 д., сундуки набором), FINALSQUALIFIERS (Крон ×1000, зелья, Боевой клич ×3 и др.), RUMASTER21112026 (Крон ×1000, Боевой клич ×3), TRADEWITHSHAKATU (Ослепительный сундук Шакату), CHOOSEYOURREWARD (Блестящий сундук поддержки усиления), SHAREYOURREWARDS (Сундук с полным комплектом). Dexerto (07.12): TOMORROWUNFOLDS (Secret Box), BEYONDTHEVEIL (Blessing of Kamasylve), LOSTCHAPTER (Value Pack), AWAKENINGAGENT (Thankful Premium Outfit). Skycoach: FOURYEARSONETEAM (Крон ×4000 + жёлтый титул), WESHINEASONETEAM, BECOMINGBRIGHTER, LIGHTUPFOURYEARS, FELIZBDAYSAVATAR (Resplendent Oasis Box), AOSISSOOBACK2026 (большой набор ресурсов). Прочие с cyber.sports.ru: 2026WFQUALIFIERS, ROAD2WORLDFINALS, 2026CLASSMASTERS, TYALLADVENTURERS, BEYONDTHEJOURNEY, 2026NAEUSHOWDOWN.
 - Сообщены 09.12.2026: WHISPERSWITHIN (Благословение Камней Крон, 3 д.; с 08.12 по 31.12), GYBKAPRAZDNIK (Сверкающий сундук оазиса; с 04.12 по 18.12). Источники: asteriabdo.ru/kupony-bdo, orbit-games.com.
