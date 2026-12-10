@@ -32,10 +32,10 @@ BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS
 
 ## Ожидают подтверждения Димы
 ### Girls' Frontline 2: Exilium
-Прочие, не в базовом списке (Pocket Gamer, 05.12): XMASGIFT (Haoplay+DW), GFL2BHOB (Haoplay) — старые, вероятно 2024; expired: LT2TW2MZK5, SBRDDYTTKQ, WYJACUUC9A, HF7RLVAKLM, NQJ2QGFTEM, SUMMERGIFT, GLASSISLE.
+- Прочие, не в базовом списке (Pocket Gamer, 05.12): XMASGIFT (Haoplay+DW), GFL2BHOB (Haoplay) — старые, вероятно 2024; expired: LT2TW2MZK5, SBRDDYTTKQ, WYJACUUC9A, HF7RLVAKLM, NQJ2QGFTEM, SUMMERGIFT, GLASSISLE.
 
 ### Solo Leveling: Arise
-Прочие из старых списков (wotpack, 09.12): K3YF0R_QNA26, N3W_W3AP — добавлены по патчам лета 2026, скорее всего недействительны; проверены в составе списка 09.12.2026 [user].
+- Прочие из старых списков (wotpack, 09.12): K3YF0R_QNA26, N3W_W3AP — добавлены по патчам лета 2026, скорее всего недействительны; проверены в составе списка 09.12.2026 [user].
 
 ### Black Desert Online
 - Сообщен 10.12.2026: FACEWHATREMAINS ([Ивент] Нестабильный источник темного насыщения ×5; с 09.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
