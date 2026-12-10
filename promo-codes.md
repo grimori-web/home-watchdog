@@ -12,21 +12,23 @@
 ### Girls' Frontline 2: Exilium — весь список проверен 08.12.2026 [user]
 Базовый список (известен с 26.11.2026): KTDXF8QE6J, W7G6C9KNK9, 3F2D5ULVWU, GFL2ANNI, BQD6XGEQ4P, S7MQFKZ5MZ, LTQJBPM9H5, MGWUU4JL6F, GFL2HBD, WHITEDAY, DOLLSGIFT, GF2EXILIUM, ELMOLIVE, OMNGKTWN, GFL2LAUNCH, GFL2GIFT, GFL2OTS14, GFL2SUOMI, 1203GFL2, GFL2REWARD.
 Позднее найденные: HM3TFENGXU (18.11), ZMQRQK7THD (17.11), 3C5WWWNNQ3 (16.11) — сработали, награда получена [user, 08.12.2026].
+Весь список проверен Димой 08.12.2026: использованы или устарели.
+
 ### «Боевой Континент: Начало» — игра исключена из проверки 07.12.2026
 Базовые: VIP555, VIP666, SL555, SL888, BOEVOY, NAVALO, SoulLand, LD123 (LDPlayer), глобальные: D1T6R5ZL, H7Q4N8WJ, D2F6H8GT, LNYGREET, PINKLUCK, BLUPOWER, MayDay51, T8L7P3XY, B5N8W2RT. Позднее найденные: VK3dR7sP (30.11), DC7kQ2xZ, TG2jP5kD (01.12), VK9kF2xM (04.12).
+
 ### «Расколотая битвой синева небес» — игра исключена из проверки 07.12.2026
 MEDUZA777, VIP999, пригласительный 399ZGA.
 
-## Известные, статус проверенные
 ### Solo Leveling: Arise — базовый список (известен с 26.11.2026)
 BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS, ENDLESSAR1SE, BEYONDUPD4TE, CMN0TE09, 4D4N_M0N4RCH, Hoppychuseok, Dianamite, MONARCH0FFANGS, BUST3R_J00HEE, Fireitup, Itsmonarchintime, M0narciscoming0730, NIGHTISCOMING0702, AGNESASCENDS, BEYONDTHEGATE, Liuzhiganggang, Listenherebuster, DEVN0T3_BU5T, GWARISE0508, OREARAXGW, SLA_2ND_ANN1V, GREATSUCCESSOR, M0REART1FACT, OREARA2NDANNIV, SLCONGRATS2026, t0th3m0on, Welc0me_SLC, DevNoTe_Eve, EV0_ST4RT, WELOVEYOU2000, PBGIFT, DEVN0te_APR1L, 2601_DEVNOTE, 11DEVNOTE11, NeWLIGHTBuster, JOOHEEARDME, JACKIEISTHEBEST, ZULP5WWJ6IHA, WORLD1STLEVELUP, THXSLVARISETHX, HUNTERCOSTUME, 100DAYTHX, 0912BARANISCOMING, NEWSTORYBARAN, 100DAYSWITHU, GUILDMEUP, WELOVEHUNTER, DEVNOTEBARAN, SLASUMMEREVENT, SEEUAGAIN, IDLECOLLABEVENT, THANKFORFEEDBACK, JUN3UDCODE, JULYUDC0D3, OREARA1STANNIV.
 Статусы по источникам (GuidesGame): истекли BEYONDAR1SE, GOATGUNHEE, Hoppychuseok, VELVETYFIROWEEN (29.11), CMN0TE09 (27.11), DALUGOPLAYNOW (05.12). Активны: THALIACODEROSSI, NOVUDCOUP (оба до 17.12.2026). 
 Весь список проверен Димой 09.12.2026: использованы или устарели.
 
-## Весь список проверен 10.12.2026 в 6:37.
 ### Black Desert Online (RU PC; активация: в игре Esc → Поддержка (F11) → Купоны или на сайте; награды — на внутриигровую почту B; 1 раз на аккаунт)
 - Сообщены 08.12.2026: официальный набор (обновлён 03.12, срок до техработ 10.12 ~09:00 МСК): PRAZDNIK8LETBDRU (8 лет BDO RU: Печка, Премиум-набор 7 д., сундуки набором), FINALSQUALIFIERS (Крон ×1000, зелья, Боевой клич ×3 и др.), RUMASTER21112026 (Крон ×1000, Боевой клич ×3), TRADEWITHSHAKATU (Ослепительный сундук Шакату), CHOOSEYOURREWARD (Блестящий сундук поддержки усиления), SHAREYOURREWARDS (Сундук с полным комплектом). Dexerto (07.12): TOMORROWUNFOLDS (Secret Box), BEYONDTHEVEIL (Blessing of Kamasylve), LOSTCHAPTER (Value Pack), AWAKENINGAGENT (Thankful Premium Outfit). Skycoach: FOURYEARSONETEAM (Крон ×4000 + жёлтый титул), WESHINEASONETEAM, BECOMINGBRIGHTER, LIGHTUPFOURYEARS, FELIZBDAYSAVATAR (Resplendent Oasis Box), AOSISSOOBACK2026 (большой набор ресурсов). Прочие с cyber.sports.ru: 2026WFQUALIFIERS, ROAD2WORLDFINALS, 2026CLASSMASTERS, TYALLADVENTURERS, BEYONDTHEJOURNEY, 2026NAEUSHOWDOWN.
 - Сообщены 09.12.2026: WHISPERSWITHIN (Благословение Камней Крон, 3 д.; с 08.12 по 31.12), GYBKAPRAZDNIK (Сверкающий сундук оазиса; с 04.12 по 18.12). Источники: asteriabdo.ru/kupony-bdo, orbit-games.com.
+Весь список проверен Димой 10.12.2026: использованы или устарели.
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
