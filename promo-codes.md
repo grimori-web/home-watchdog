@@ -43,6 +43,8 @@ BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS
 ### Black Desert Online
 - Сообщен 10.12.2026: FACEWHATREMAINS ([Ивент] Нестабильный источник темного насыщения ×5; с 09.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
 - Сообщен 11.12.2026: THEBALLISCOMING ([Ивент] Кровь Эллиан ×10; с 10.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
+- TOMORROWUNFOLDS (Свиток Убывающей Луны, 7 д.), BEYONDTHEVEIL (Благословение Камасильва, 7 д.),
+- LOSTCHAPTER, AWAKENINGAGENT — до 31.12.2026; источники: Steam-гайд (обновлён 10.12), Frostninzya BDO
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
