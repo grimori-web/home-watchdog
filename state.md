@@ -4,11 +4,14 @@
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
 ## Версии (на 12.12.2026)
-- `watchdog.py` — **v5.7** (в main с 12.12 08:25): v5.4 + патчи v5.5 (valid_timestamp,
-  send() без канала = False, max_send проверяет тело, MAX_API_BASE https) + v5.6
-  (сбой чтения mail-ack.json ≠ пустая квитанция; pulse() фиксирует недоставку
-  отчёта как TG_FAIL) + v5.7 (счётная квитанция {"read": {id: N}}: коллизия id не
-  теряет сбои второй строки outbox — 9/9 тестов, этап 4 закрыт).
+- `watchdog.py` — **v5.11** (в main с 12.12 16:35; md5 34174b1d8d4131143fd38bdc930234ce,
+  61917 байт): v5.7 + этап B аудита 12.12 — v5.8 (local_time: ZoneInfo вместо
+  исключения, fallback gmtime+3ч остаётся), v5.9 (режим test: exit 1 при недоставке),
+  v5.10 (MAX allowlist: hostname = platform-api.max.ru), v5.11 (pulse: exit 1 при
+  недоставке отчёта). `watchdog.yml` — с 12.12 16:50 (md5 c841f3a9b79dcd2f8a3cc083130f9488,
+  6893 байт): шаг «Сохранить состояние» if: ${{ !cancelled() }}, git add с явным
+  списком (state.json events.log mail-ack.json reports/), actions закреплены по SHA
+  (checkout v4.4.0, setup-python v5.6.0).
 - `wake-report.sh` (роутер) — **v3.4.3** (в бою с 12.12 08:40; md5 0cc321b0720ab0ddb65cbd8754df656d,
   22660 байт): v3.4.1 + счётные id «unix_ts-N» и purge по awk (v3.4.2) + 6 фиксов аудита:
   RESERV_TS только при входе в reserve; notify без реквизитов → rc 1; ndmc мусор → fallback
@@ -21,7 +24,9 @@
   через ls -l (busybox stat не умеет -c '%a') с лазейкой ALLOW_WIDE_TOKEN=1. Бэкап: bak-v2.4.
 - `monitor-report.py` (Beget) — **v3** (в бою с 12.12): строгая проверка прав на секреты.
 - Хранилище версий боевых файлов — приватный репо **home-scripts** (12.12): README
-  с реестром (версии, размеры, md5) + боевые копии wake-report и bkup-config.
+  с реестром (версии, размеры, md5) + боевые копии wake-report, bkup-config и 6
+  файлов мониторинга; alerts.yml — 12.12 (md5 3d215da65c2416cdcd331a02e38f0eb5,
+  2553 байта; SiteSlow порог 2 с + фильтр job="blackbox_http").
 - Мониторинг-кит (Beget) — **v4**: пины prom v3.16.0 / AM v0.35.1 / grafana 13.3.2 + digest трёх экспортеров,
   logging 10m×3, алерты for:12m, inhibit SiteDown→SiteSlow, fail2ban (ipset, %6Cogin-вариант в filter.d).
 - TG-токен перегенерирован 07.12 (GitHub Secrets + alertmanager.yml + роутер tg.token).
@@ -37,8 +42,11 @@
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
 
 ## В бою / в очереди
-- [x] 12.12: вахтёр v5.5–v5.7 в main; wake-report v3.4.3 и bkup-config v2.7 на роутере
-      (живые прогоны зелёные); этап 4 (счётная квитанция) закрыт по обеим сторонам.
+- [x] 12.12: аудит VPS — этап A закрыт (веточный `if` на job check, chmod 600
+      .credentials, периметр UFW/fail2ban сверен); этап B закрыт: вахтёр v5.5–v5.11 в main
+      (6 коммитов) + watchdog.yml (if !cancelled(), явный git add, SHA-pin);
+      SiteSlow: порог 2 с + фильтр blackbox_http, reload подтверждён;
+      wake-report v3.4.3 и bkup-config v2.7 на роутере; этап 4 закрыт по обеим сторонам.
 - [x] 12.12: хранилище версий — приватный репо home-scripts (README + боевые копии).
 - [x] v5.3 (08.12) — применён, прогоны зелёные; v5.4 (почтовый ящик) — в бою с 08.12 14:39.
 - [x] Runner на Beget (вечер 08.12) — jinpyjxezu, dispatch→старт 4–5 с; runs-on: [self-hosted, beget].
