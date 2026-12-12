@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# v5.7 (12.12.2026): аудит 12.12, этап 4 — квитанция почты стала счётной: id → число
+# доставленных строк с этим id. Коллизия id (две строки в одну секунду, аудит 12.12)
+# больше не приводит к потере: сбой одной строки не квитирует другую. Формат id
+# роутера не важен: принимаются и старый «ts», и будущий «ts-счётчик».
 # v5.6 (12.12.2026): аудит 12.12, часть 2 — process_mail(): сбой чтения mail-ack.json
 # НЕ считается пустой квитанцией (иначе пересыл дублировал бы уже доставленное);
 # pulse(): неудачная доставка отчёта фиксируется событием TG_FAIL вместо тихого успеха.
@@ -624,7 +628,8 @@ def save_state_atomic(state):
 def process_mail():
     """Почтовый ящик (v5.4): доставить исходящие роутера и оставить квитанцию.
     mail-outbox.txt — пишет ТОЛЬКО роутер (wake-report/bkup): строки «<unix_ts>|<текст>».
-    mail-ack.json — пишет ТОЛЬКО вахтёр: {"read": [ts, ...]} (до MAIL_ACK_KEEP последних).
+    mail-ack.json — пишет ТОЛЬКО вахтёр: {"read": {"<id>": сколько строк доставлено}}
+    (v5.7; старый формат-список конвертируется; в квитанции до MAIL_ACK_KEEP последних).
     Права владения разведены — пуш-гонки исключены. Отправка — тем же send() с 3 попытками;
     недоставленное не квитуется и повторится на следующем прогоне."""
     if channel() is None:
@@ -641,10 +646,31 @@ def process_mail():
         # значит продублировать уже доставленные сообщения (аудит 12.12)
         print("Почта: не смог прочитать mail-ack.json (сбой API) — пропуск прогона, отправку не начинаем")
         return
-    read_ids = set()
-    if isinstance(ack, dict) and isinstance(ack.get("read"), list):
-        read_ids = {int(x) for x in ack["read"] if isinstance(x, (int, float))}
-    sent_ids = []
+    # Квитанция v5.7 — счётная: id → сколько строк с этим id уже доставлено.
+    # При коллизии id (две строки в одну секунду) старый список квитировал обе строки
+    # одним успехом — сбой второй означал потерю навсегда. Теперь считаем по вхождениям:
+    # содержимое outbox между пушами роутера неизменно, поэтому «n-е вхождение id» —
+    # стабильный ключ. Работает и со старым id «ts», и с будущим «ts-счётчик».
+    delivered = {}
+    if isinstance(ack, dict):
+        rd = ack.get("read")
+        if isinstance(rd, dict):
+            delivered = {str(k): int(v) for k, v in rd.items()
+                         if isinstance(v, (int, float)) and v >= 0}
+        elif isinstance(rd, list):
+            # обратная совместимость v5.4–v5.6: список id → каждое считаем одной строкой
+            delivered = {str(int(x)): 1 for x in rd if isinstance(x, (int, float))}
+
+    def _id_key(s):
+        pre, _, rest = s.partition("-")
+        try:
+            seq = int(rest) if rest else 0
+        except ValueError:
+            seq = 0
+        return (int(pre), seq)
+
+    seen = {}   # id → сколько вхождений строк с этим id встречено в текущем outbox
+    done = {}   # id → длина непрерывной серии успешных доставок с начала этого outbox
     for line in raw.splitlines():
         line = line.strip()
         if not line:
@@ -652,25 +678,40 @@ def process_mail():
         ts, sep, text = line.partition("|")
         if not sep:
             continue
+        ts = ts.strip()
         try:
-            mid = int(ts.strip())
+            int(ts.partition("-")[0])
         except ValueError:
             continue
         text = text.strip()
-        if not text or mid in read_ids:
-            continue
+        n = seen.get(ts, 0)
+        seen[ts] = n + 1
+        if not text or n < delivered.get(ts, 0):
+            continue   # это n-е вхождение с таким id уже доставлено ранее
         if send(text):
-            sent_ids.append(mid)
+            # серия успехов непрерывна от базовой линии квитанции — можно увеличить счётчик;
+            # после сбоя в середине серии дальнейшие успехи не квитируются: строка повторится
+            # дублем, но не потеряется
+            if done.get(ts, delivered.get(ts, 0)) == n:
+                done[ts] = n + 1
+            # если серия прервана сбоем — этот успех в квитанцию не пишем: строка
+            # повторится дублем на следующем прогоне, но не потеряется
         # иначе: не квитуем — вахтёр повторит на следующем прогоне
-    if not sent_ids:
+    if not done:
         return
-    merged = sorted(read_ids | set(sent_ids))[-MAIL_ACK_KEEP:]
+    merged = dict(delivered)
+    for k, v in done.items():
+        merged[k] = max(merged.get(k, 0), v)
+    if len(merged) > MAIL_ACK_KEEP:
+        keys = sorted(merged, key=_id_key)[-MAIL_ACK_KEEP:]
+        merged = {k: merged[k] for k in keys}
     payload = json.dumps({"read": merged}, ensure_ascii=False)
     tmp = MAIL_ACK_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(payload + "\n")
     os.replace(tmp, MAIL_ACK_FILE)
-    print(f"Почта: доставлено {len(sent_ids)}, в квитанции {len(merged)} id.")
+    new_count = sum(max(0, merged[k] - delivered.get(k, 0)) for k in merged)
+    print(f"Почта: доставлено {new_count}, в квитанции {len(merged)} id.")
 
 
 def main():
