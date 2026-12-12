@@ -64,6 +64,8 @@ jobs:
           esac
 
       - name: Сохранить состояние
+        # state и отчёты коммитим даже при провале проверки (exit 1 пульса), но не при отмене job
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "watchdog"
           git config user.email "watchdog@users.noreply.github.com"
