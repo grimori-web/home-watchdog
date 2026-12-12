@@ -43,13 +43,23 @@ jobs:
           # нужен после появления monitor-state.json (05.12). Если секрет GH_TOKEN не задан —
           # вахтёр работает без него, как раньше.
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          # v5.6: режим ручного запуска передаётся через env, а НЕ подстановкой в текст
+          # shell-скрипта (runner self-hosted на Beget — подстановка означала бы выполнение
+          # команд на нашем сервере); case дополнительно разрешает только известные режимы
+          MODE: ${{ github.event.inputs.mode }}
         run: |
-          MODE="${{ github.event.inputs.mode }}"
-          if [ -n "$MODE" ]; then
-            python watchdog.py "$MODE"
-          else
-            python watchdog.py
-          fi
+          case "$MODE" in
+            "")
+              python watchdog.py
+              ;;
+            test|whoami)
+              python watchdog.py "$MODE"
+              ;;
+            *)
+              echo "Неизвестный режим: $MODE — разрешены test и whoami (или пусто)"
+              exit 2
+              ;;
+          esac
 
       - name: Сохранить состояние
         run: |
@@ -80,13 +90,19 @@ jobs:
 
       # если сам прогон упал (не дом, а механизм проверки) — сообщаем об этом,
       # иначе сбой workflow молча пропадёт до утреннего визита в Actions
+      # v5.6: curl с --fail-with-body (HTTP-ошибка = шаг неуспешен) и проверка секретов
       - name: Уведомление о сбое прогона
         if: failure()
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          curl -4 -s -m 15 -o /dev/null -w '%{http_code}\n' \
+          if [ -z "${TELEGRAM_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ]; then
+            echo "Секреты канала не заданы — уведомление о сбое невозможно"
+            exit 1
+          fi
+          code=$(curl -4 -s --fail-with-body -m 15 -o /dev/null -w '%{http_code}' \
             "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             -d chat_id="${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=⚠️ Прогон вахтёра упал с ошибкой — сам механизм проверки не отработал (дом может быть в порядке). Логи: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            --data-urlencode "text=⚠️ Прогон вахтёра упал с ошибкой — сам механизм проверки не отработал (дом может быть в порядке). Логи: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
+          echo "Telegram ответил: HTTP ${code}"
