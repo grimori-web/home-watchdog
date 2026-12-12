@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# v5.10 (12.12.2026): аудит 12.12, этап B-3 — MAX_API_BASE ограничен allowlist'ом
+# hostname (platform-api.max.ru): токен MAX не уходит на подменённый хост.
 # v5.9 (12.12.2026): аудит 12.12, этап B-2 — режим test проверяет доставку:
 # недоставка тестового сообщения = exit 1, зелёный workflow при сломанной доставке исключён.
 # v5.8 (12.12.2026): аудит 12.12, этап B-1 — local_time() без исключения на каждом
@@ -85,11 +87,12 @@ MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
 MAX_USER_ID = os.environ.get("MAX_USER_ID", "").strip()
 MAX_API_BASE = (os.environ.get("MAX_API_BASE") or "https://platform-api.max.ru").strip().rstrip("/")
 # Токен MAX отправляется на этот адрес: подмена хоста означала бы утечку секрета.
-# Минимальный барьер (аудит 12.12): только https и без логина/пароля в URL.
+# Барьер (аудит 12.12): https, без логина/пароля, hostname только platform-api.max.ru.
 _base_url = urllib.parse.urlparse(MAX_API_BASE)
-if _base_url.scheme != "https" or _base_url.username or _base_url.password:
-    print(f"ОШИБКА конфигурации: MAX_API_BASE должен быть https:// без логина/пароля, получено: {MAX_API_BASE}")
-    sys.exit(1)
+if _base_url.scheme != "https" or _base_url.username or _base_url.password \
+        or _base_url.hostname != "platform-api.max.ru":
+    print(f"ОШИБКА конфигурации: MAX_API_BASE должен быть https://platform-api.max.ru "
+          f"без логина/пароля, получено: {MAX_API_BASE}")
 STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
