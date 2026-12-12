@@ -35,7 +35,8 @@ BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS
 - Прочие, не в базовом списке (Pocket Gamer, 05.12): XMASGIFT (Haoplay+DW), GFL2BHOB (Haoplay) — старые, вероятно 2024; expired: LT2TW2MZK5, SBRDDYTTKQ, WYJACUUC9A, HF7RLVAKLM, NQJ2QGFTEM, SUMMERGIFT, GLASSISLE.
 - Сообщены 11.12.2026: KZUHHHV6W7, XQ2AAE9ZFQ (официальное ВК-сообщество, 10.12; до 31.12.2026 01:59 МСК).
 - Birthday Gala (VTuber Stream Week, активация на сайте события, до 15.12): VT39LQFV, VTW8YJ84, VTBJ49L8, VTZS8RAH, VT6WJP3K, VTTUP6EZ, VTSXYFW4, VTP4QRZU, VT5J3KPH, VTJQCFXV, VTF5WF3Q, VTLAKFAP, VTMDD5CX, VTBRDEPH, VTRSXLTG, VTTQPGNA, VTEY2HY5, VTVYUT2A. Источник: thekonnetwork.com.
-
+- Pocket Gamer expired (05.12): ELMORADIO, SUMMERCAFE, DARKWINTER, V6WQV8MZ4F, VZZPLR6LEM, 1YRBAKERY, RQNMH4ZWC4, 9Q6S7T8UE2, HA0Y6QCW2B, VEKWF3UB, GWFPM4BU8Z9X, ULLRID1205.
+- ВК-пост о стриме 2024 г.: 33DRBRJJXB, 4BQ3NLFFQM.
 
 ### Solo Leveling: Arise
 - Прочие из старых списков (wotpack, 09.12): K3YF0R_QNA26, N3W_W3AP — добавлены по патчам лета 2026, скорее всего недействительны.
@@ -45,6 +46,7 @@ BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS
 - Сообщен 11.12.2026: THEBALLISCOMING ([Ивент] Кровь Эллиан ×10; с 10.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
 - TOMORROWUNFOLDS (Свиток Убывающей Луны, 7 д.), BEYONDTHEVEIL (Благословение Камасильва, 7 д.),
 - LOSTCHAPTER, AWAKENINGAGENT — до 31.12.2026; источники: Steam-гайд (обновлён 10.12), Frostninzya BDO
+- Сообщен 12.12.2026: FINALCOUNTDOWN ([Ивент] Расширение инвентаря (8 слотов); «ганика 8», с 11.12 08:50 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
