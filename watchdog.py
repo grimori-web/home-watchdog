@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# v5.5 (12.12.2026): аудит надёжности — valid_timestamp() против ts из будущего и мусора
+# (home-state / monitor-state / свет больше не считаются «свежими» при сбитых часах);
+# send() без настроенного канала или адресата = недоставка (False), а не успех;
+# max_send() проверяет тело ответа (пустой / не-JSON = недоставка, повтор);
+# MAX_API_BASE принимается только https без логина/пароля (токен MAX не утекает на чужой хост).
 # v5.4 (08.12.2026): почтовый ящик — process_mail() в конце прогона: читает mail-outbox.txt
 # (исходящие роутера, строки «<unix_ts>|<текст>»), доставляет недоставленное в канал и пишет
 # квитанцию mail-ack.json {"read":[...]} (до 500 последних id; git-пуш увезёт её в репо).
@@ -58,6 +63,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -67,6 +73,12 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
 MAX_USER_ID = os.environ.get("MAX_USER_ID", "").strip()
 MAX_API_BASE = (os.environ.get("MAX_API_BASE") or "https://platform-api.max.ru").strip().rstrip("/")
+# Токен MAX отправляется на этот адрес: подмена хоста означала бы утечку секрета.
+# Минимальный барьер (аудит 12.12): только https и без логина/пароля в URL.
+_base_url = urllib.parse.urlparse(MAX_API_BASE)
+if _base_url.scheme != "https" or _base_url.username or _base_url.password:
+    print(f"ОШИБКА конфигурации: MAX_API_BASE должен быть https:// без логина/пароля, получено: {MAX_API_BASE}")
+    sys.exit(1)
 STATE_FILE = os.environ.get("STATE_FILE", "state.json")
 EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
@@ -124,6 +136,19 @@ def gh_json(path):
         return "error"
 
 
+def valid_timestamp(value, now=None, future_tolerance=300):
+    """True/False: годится ли значение как Unix-время в секундах.
+    Мусор (строка, None, bool, ноль, отрицательное, нереалистично большое) — False.
+    Из будущего дальше future_tolerance секунд — False: сбившиеся часы роутера
+    не должны превращать старые данные в «свежие» (аудит 12.12)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    if not (0 < value < 10**12):
+        return False
+    now = time.time() if now is None else now
+    return value <= now + future_tolerance
+
+
 def home_state_raw():
     """dict или None: home-state.json как есть, без проверки свежести."""
     return gh_json(HOME_STATE_FILE)
@@ -135,7 +160,11 @@ def home_state():
     payload = home_state_raw()
     if not isinstance(payload, dict):
         return None
-    age = int(time.time()) - int(payload.get("ts") or 0)
+    ts = payload.get("ts")
+    if not valid_timestamp(ts):
+        # мусор или ts из будущего — достоверных данных нет, аларм НЕ подавляем (аудит 12.12)
+        return None
+    age = time.time() - ts
     if age > HOME_STALE_MIN * 60:
         return None
     return payload
@@ -241,12 +270,18 @@ def max_send(text):
                                  headers={"Authorization": MAX_TOKEN,
                                           "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        try:
-            body = json.loads(resp.read())
-        except Exception:
-            return
-        if body.get("ok") is False:
-            raise RuntimeError(f"MAX ответил ok=false: {str(body)[:120]}")
+        raw = resp.read()
+    if not raw:
+        raise RuntimeError("MAX вернул пустой ответ")
+    try:
+        body = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as e:
+        # пустой/битый ответ — не успех: отправка не подтверждена, send() повторит (аудит 12.12)
+        raise RuntimeError("MAX вернул некорректный JSON") from e
+    if not isinstance(body, dict):
+        raise RuntimeError(f"MAX вернул неожиданный формат ответа: {str(body)[:120]}")
+    if body.get("ok") is False:
+        raise RuntimeError(f"MAX ответил ok=false: {str(body)[:120]}")
 
 
 def max_get(path):
@@ -283,24 +318,23 @@ def channel():
 
 
 def send(text):
-    """Отправить сообщение в выбранный канал. Возвращает True, если доставлено
-    (или канал не настроен — режим лога), False — если все 3 попытки провалились (v5.2)."""
+    """Отправить сообщение в выбранный канал. True — только если канал подтвердил доставку.
+    Канал не настроен или адресат пуст — False: это НЕ доставка, и аларм нельзя
+    помечать как отправленный (v5.5). False также после 3 неудачных попыток (v5.2)."""
     print("MSG:", text)
     ch = channel()
     if not ch:
-        print("(канал не задан — только печать в лог)")
-        return True
+        print("ОШИБКА: канал уведомлений не настроен (TELEGRAM_TOKEN/MAX_TOKEN) — сообщение НЕ доставлено")
+        return False
     for attempt in range(1, 4):
         try:
             if ch == "telegram":
-                if not TELEGRAM_CHAT_ID:
-                    print("(TELEGRAM_CHAT_ID не задан — только печать в лог)")
-                    return True
+                if not _recipient_ok(TELEGRAM_CHAT_ID):
+                    raise RuntimeError("Некорректный TELEGRAM_CHAT_ID")
                 telegram_send(text)
             else:
-                if not MAX_USER_ID:
-                    print("(MAX_USER_ID не задан — только печать в лог)")
-                    return True
+                if not _recipient_ok(MAX_USER_ID):
+                    raise RuntimeError("Некорректный MAX_USER_ID")
                 max_send(text)
             return True
         except Exception as e:
@@ -795,27 +829,33 @@ def main():
         elif not isinstance(hs_raw, dict):
             print("Heartbeat: не смог прочитать home-state.json (сбой API) — контроль пропускает прогон, состояние не трогаем")
         else:
-            hb_age = max(0, (now_ts - int(hs_raw.get("ts") or 0)) // 60)
-            if hb_age > HB_STALE_MIN:
-                if not state.get("hb_warned"):
-                    append_event("HB_STALE", mins=hb_age)
-                    # световой слой зависит от живости wake-report: пока самопроверка протухла,
-                    # счётчик света заморожен — фиксируем зазор данных (v5.3)
-                    append_event("LIGHT_STALE", mins=hb_age)
-                    if state.get("status") != "DOWN":
-                        if send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
-                                f"(сеть дома или крон wake-report?)."):
-                            state["hb_warned"] = True
-                    else:
-                        state["hb_warned"] = True
+            hb_ts = hs_raw.get("ts")
+            if not valid_timestamp(hb_ts, now=now_ts):
+                # сбитые/мусорные часы — ни «свежие», ни «старые» данные: прогон пропускаем,
+                # состояние не трогаем (иначе можно и тревогу проглядеть, и ложный HB_OK послать)
+                print("Heartbeat: некорректный ts в home-state.json — контроль пропускает прогон")
             else:
-                if state.get("hb_warned"):
-                    if send("🔄 Роутер снова отчитывается (самопроверка свежая)."):
-                        append_event("HB_OK")
-                        state["hb_warned"] = False
-                    # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                hb_age = max(0, (now_ts - int(hb_ts)) // 60)
+                if hb_age > HB_STALE_MIN:
+                    if not state.get("hb_warned"):
+                        append_event("HB_STALE", mins=hb_age)
+                        # световой слой зависит от живости wake-report: пока самопроверка протухла,
+                        # счётчик света заморожен — фиксируем зазор данных (v5.3)
+                        append_event("LIGHT_STALE", mins=hb_age)
+                        if state.get("status") != "DOWN":
+                            if send(f"⏰ Роутер перестал отчитываться: самопроверка не обновляется ~{hb_age} мин "
+                                    f"(сеть дома или крон wake-report?)."):
+                                state["hb_warned"] = True
+                        else:
+                            state["hb_warned"] = True
                 else:
-                    state["hb_warned"] = False
+                    if state.get("hb_warned"):
+                        if send("🔄 Роутер снова отчитывается (самопроверка свежая)."):
+                            append_event("HB_OK")
+                            state["hb_warned"] = False
+                        # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                    else:
+                        state["hb_warned"] = False
 
         # контроль отчётов мониторинг-сервера (monitor-state.json, пуш ежечасно)
         # по тому же принципу: один раз предупредили — молчим до восстановления
@@ -825,25 +865,30 @@ def main():
         elif not isinstance(ms_raw, dict):
             print("Сервер-контроль: не смог прочитать monitor-state.json (сбой API) — пропуск прогона")
         else:
-            srv_age = max(0, (now_ts - int(ms_raw.get("ts") or 0)) // 60)
-            if srv_age > MON_STALE_MIN:
-                if not state.get("srv_warned"):
-                    append_event("SRV_STALE", mins=srv_age)
-                    if send(f"🖥 Мониторинг-сервер перестал отчитываться: monitor-state не обновлялся "
-                            f"~{srv_age} мин (сервер, сеть или крон)."):
-                        state["srv_warned"] = True
+            srv_ts = ms_raw.get("ts")
+            if not valid_timestamp(srv_ts, now=now_ts):
+                print("Сервер-контроль: некорректный ts в monitor-state.json — контроль пропускает прогон")
             else:
-                if state.get("srv_warned"):
-                    if send("🖥 Мониторинг-сервер снова отчитывается."):
-                        append_event("SRV_OK")
-                        state["srv_warned"] = False
-                    # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                srv_age = max(0, (now_ts - int(srv_ts)) // 60)
+                if srv_age > MON_STALE_MIN:
+                    if not state.get("srv_warned"):
+                        append_event("SRV_STALE", mins=srv_age)
+                        if send(f"🖥 Мониторинг-сервер перестал отчитываться: monitor-state не обновлялся "
+                                f"~{srv_age} мин (сервер, сеть или крон)."):
+                            state["srv_warned"] = True
                 else:
-                    state["srv_warned"] = False
+                    if state.get("srv_warned"):
+                        if send("🖥 Мониторинг-сервер снова отчитывается."):
+                            append_event("SRV_OK")
+                            state["srv_warned"] = False
+                        # иначе флаг держим — повтор на следующем прогоне (v5.2)
+                    else:
+                        state["srv_warned"] = False
 
         # свет: только из самопроверки роутера (wake-report видит Станцию 3 изнутри).
         if isinstance(hs_raw, dict) and hs_raw.get("light") in ("on", "off") \
-                and 0 <= now_ts - int(hs_raw.get("ts") or 0) <= LIGHT_STATE_MAX_AGE:
+                and valid_timestamp(hs_raw.get("ts"), now=now_ts) \
+                and 0 <= now_ts - int(hs_raw.get("ts")) <= LIGHT_STATE_MAX_AGE:
             light_on = (hs_raw.get("light") == "on")
             prev_light = state.get("light_state")
             if light_on:
