@@ -1,7 +1,14 @@
+
 __pycache__/
 *.pyc
 *.pyo
 watchdog.log
 monitor-report.log
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+.venv/
+venv/
 *.tmp
