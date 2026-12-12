@@ -79,7 +79,17 @@ jobs:
               break
             fi
             echo "push отклонён, перебазируем на свежий main (попытка $i)"
-            git pull --rebase -X ours origin main || { git rebase --abort; git reset --hard origin/main; }
+            # страховка от утери отчёта пульса (решение Димы 12.12): перед reset --hard
+            # незакоммиченные отчёты копируются в /tmp/vahter-backup и после сброса
+            # возвращаются в reports/ — следующий запуск закоммитит их как обычно
+            git pull --rebase -X ours origin main || {
+              git rebase --abort
+              mkdir -p /tmp/vahter-backup
+              cp -f reports/pulse-*.md /tmp/vahter-backup/ 2>/dev/null || true
+              git reset --hard origin/main
+              mkdir -p reports
+              cp -f /tmp/vahter-backup/pulse-*.md reports/ 2>/dev/null || true
+            }
             git add -A
             git commit -m "watchdog: обновление состояния" || true
           done
