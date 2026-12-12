@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# v5.7 (12.12.2026): аудит 12.12, этап 4 — квитанция почты стала счётной: id → число
+# v5.8 (12.12.2026): аудит 12.12, этап B-1 — local_time() без исключения на каждом
+# вызове (datetime.fromtimestamp + ZoneInfo); fallback gmtime+3ч остаётся страховкой.
+# v5.7 (12.12.2026): аудит 12.12, этап 4 — квитанция почты стала счётной...
 # доставленных строк с этим id. Коллизия id (две строки в одну секунду, аудит 12.12)
 # больше не приводит к потере: сбой одной строки не квитирует другую. Формат id
 # роутера не важен: принимаются и старый «ts», и будущий «ts-счётчик».
@@ -384,7 +386,7 @@ def gh_text(path):
 def local_time(ts):
     try:
         from zoneinfo import ZoneInfo
-        return time.strftime("%d.%m %H:%M", time.localtime(ts, ZoneInfo("Europe/Moscow")))
+        return datetime.fromtimestamp(ts, ZoneInfo("Europe/Moscow")).strftime("%d.%m %H:%M")
     except Exception:
         return time.strftime("%d.%m %H:%M", time.gmtime(ts + 3 * 3600))
 
