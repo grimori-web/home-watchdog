@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   check:
+    # runner исполняет код репозитория: разрешаем только main
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, beget]
     timeout-minutes: 5
     steps:
