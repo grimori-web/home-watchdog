@@ -57,7 +57,9 @@
 ## Мониторинг-сервер Beget (85.198.100.79) — на 08.12.2026
 - Beget, Москва, 1 ядро / 2 ГБ RAM / 15 ГБ NVMe, 22 ₽/день, посуточная. Ubuntu 26.04.1. Пользователь dima (sudo); root и парольный SSH отключены, вход только по ключу ed25519; ufw — только SSH; fail2ban на sshd. Дом → сервер: 27 мс, ноль потерь.
 - Стек в ~/monitoring (docker-compose): Prometheus, Grafana, Alertmanager, blackbox, node-exporter, json-exporter — всё на 127.0.0.1, restart unless-stopped. Снаружи только Caddy (80/443) → Grafana: https://graf.grimori-home.ru (LE-сертификат жив, домен 199 ₽/год в Beget).
-- Дашборд «Вахтёр на Страже»: питание дома (🔋/🔌), свет, возраст данных home-state, CPU/память/диск сервера.
+- Дашборд 11.12 пересобран в «Вахтёр на Страже» (19 панелей + 3 ряда Дом/Сервера/Каналы),
+  бэкап в репо (77 548 байт); «Дом и крепость.json» удалён из корня. До волны 2 закрыт;
+  план волны 2 — в state.md.
 - Сертифицировано вживую: алерты Firing/Resolved в TG; дедов выключатель сервера (SRV_STALE 91 мин → SRV_OK); fail2ban-джейл Grafana (5 промахов → бан, вкл. вариант %6Cogin).
 - Кит v4 применён 07.12: пины prometheus 3.16.0 / AM 0.35.1 / grafana 13.3.2 + digest трёх экспортеров, лимиты логов 10m×3, алерты for:12m, inhibit SiteDown→SiteSlow, роллинг Caddy 20mb×2. Все 7 целей up, 4 правила inactive.
 - TG-токен перегенерирован 07.12: GitHub Secrets + alertmanager.yml + роутер tg.token.
