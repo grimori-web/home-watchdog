@@ -23,22 +23,14 @@ MEDUZA777, VIP999, пригласительный 399ZGA.
 BEYONDAR1SE, HUNT3RGU1DE, VELVETYFIROWEEN, GOATGUNHEE, 25THANNIV, WITHYOUHUNTERS, ENDLESSAR1SE, BEYONDUPD4TE, CMN0TE09, 4D4N_M0N4RCH, Hoppychuseok, Dianamite, MONARCH0FFANGS, BUST3R_J00HEE, Fireitup, Itsmonarchintime, M0narciscoming0730, NIGHTISCOMING0702, AGNESASCENDS, BEYONDTHEGATE, Liuzhiganggang, Listenherebuster, DEVN0T3_BU5T, GWARISE0508, OREARAXGW, SLA_2ND_ANN1V, GREATSUCCESSOR, M0REART1FACT, OREARA2NDANNIV, SLCONGRATS2026, t0th3m0on, Welc0me_SLC, DevNoTe_Eve, EV0_ST4RT, WELOVEYOU2000, PBGIFT, DEVN0te_APR1L, 2601_DEVNOTE, 11DEVNOTE11, NeWLIGHTBuster, JOOHEEARDME, JACKIEISTHEBEST, ZULP5WWJ6IHA, WORLD1STLEVELUP, THXSLVARISETHX, HUNTERCOSTUME, 100DAYTHX, 0912BARANISCOMING, NEWSTORYBARAN, 100DAYSWITHU, GUILDMEUP, WELOVEHUNTER, DEVNOTEBARAN, SLASUMMEREVENT, SEEUAGAIN, IDLECOLLABEVENT, THANKFORFEEDBACK, JUN3UDCODE, JULYUDC0D3, OREARA1STANNIV, BEYONDAR1SE, GOATGUNHEE, Hoppychuseok, VELVETYFIROWEEN, CMN0TE09, DALUGOPLAYNOW, THALIACODEROSSI, NOVUDCOUP, K3YF0R_QNA26, N3W_W3AP 
 
 ### Black Desert Online (RU PC; активация: в игре Esc → Поддержка (F11) → Купоны или на сайте; награды — на внутриигровую почту B; 1 раз на аккаунт)
-- Сообщены 08.12.2026: официальный набор (обновлён 03.12, срок до техработ 10.12 ~09:00 МСК): PRAZDNIK8LETBDRU (8 лет BDO RU: Печка, Премиум-набор 7 д., сундуки набором), FINALSQUALIFIERS (Крон ×1000, зелья, Боевой клич ×3 и др.), RUMASTER21112026 (Крон ×1000, Боевой клич ×3), TRADEWITHSHAKATU (Ослепительный сундук Шакату), CHOOSEYOURREWARD (Блестящий сундук поддержки усиления), SHAREYOURREWARDS (Сундук с полным комплектом). Dexerto (07.12): TOMORROWUNFOLDS (Secret Box), BEYONDTHEVEIL (Blessing of Kamasylve), LOSTCHAPTER (Value Pack), AWAKENINGAGENT (Thankful Premium Outfit). Skycoach: FOURYEARSONETEAM (Крон ×4000 + жёлтый титул), WESHINEASONETEAM, BECOMINGBRIGHTER, LIGHTUPFOURYEARS, FELIZBDAYSAVATAR (Resplendent Oasis Box), AOSISSOOBACK2026 (большой набор ресурсов). Прочие с cyber.sports.ru: 2026WFQUALIFIERS, ROAD2WORLDFINALS, 2026CLASSMASTERS, TYALLADVENTURERS, BEYONDTHEJOURNEY, 2026NAEUSHOWDOWN.
-- Сообщены 09.12.2026: WHISPERSWITHIN (Благословение Камней Крон, 3 д.; с 08.12 по 31.12), GYBKAPRAZDNIK (Сверкающий сундук оазиса; с 04.12 по 18.12). Источники: asteriabdo.ru/kupony-bdo, orbit-games.com.
-Весь список проверен Димой 10.12.2026: использованы или устарели.
+PRAZDNIK8LETBDRU, FINALSQUALIFIERS, RUMASTER21112026, TRADEWITHSHAKATU, CHOOSEYOURREWARD, SHAREYOURREWARDS, TOMORROWUNFOLDS, BEYONDTHEVEIL, LOSTCHAPTER, AWAKENINGAGENT, FOURYEARSONETEAM, WESHINEASONETEAM, BECOMINGBRIGHTER, LIGHTUPFOURYEARS, FELIZBDAYSAVATAR, AOSISSOOBACK2026, 2026WFQUALIFIERS, ROAD2WORLDFINALS, 2026CLASSMASTERS, TYALLADVENTURERS, BEYONDTHEJOURNEY, 2026NAEUSHOWDOWN, WHISPERSWITHIN, GYBKAPRAZDNIK, FACEWHATREMAINS, THEBALLISCOMING, TOMORROWUNFOLDS, BEYONDTHEVEIL, LOSTCHAPTER, AWAKENINGAGENT, FINALCOUNTDOWN.
 
 ## Ожидают подтверждения Димы
 ### Girls' Frontline 2: Exilium
 
 ### Solo Leveling: Arise
 
-
 ### Black Desert Online
-- Сообщен 10.12.2026: FACEWHATREMAINS ([Ивент] Нестабильный источник темного насыщения ×5; с 09.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
-- Сообщен 11.12.2026: THEBALLISCOMING ([Ивент] Кровь Эллиан ×10; с 10.12 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
-- TOMORROWUNFOLDS (Свиток Убывающей Луны, 7 д.), BEYONDTHEVEIL (Благословение Камасильва, 7 д.),
-- LOSTCHAPTER, AWAKENINGAGENT — до 31.12.2026; источники: Steam-гайд (обновлён 10.12), Frostninzya BDO
-- Сообщен 12.12.2026: FINALCOUNTDOWN ([Ивент] Расширение инвентаря (8 слотов); «ганика 8», с 11.12 08:50 по 31.12.2026). Источник: asteriabdo.ru/kupony-bdo.
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
