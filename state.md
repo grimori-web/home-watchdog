@@ -31,6 +31,15 @@
   logging 10m×3, алерты for:12m, inhibit SiteDown→SiteSlow, fail2ban (ipset, %6Cogin-вариант в filter.d).
 - TG-токен перегенерирован 07.12 (GitHub Secrets + alertmanager.yml + роутер tg.token).
 
+### Forgejo (TCC, 45.83.26.50) — с 13.12
+- Forgejo 15.0.13 (взята выстоянная; последняя 17.0.3), Docker; Caddy auto-HTTPS:
+  git.grimori-home.ru; raw/api/v1 без токена (проверено из песочницы).
+- Зеркало: pull-mirror dima/home-watchdog, синк 10 мин (GitHub = источник правды,
+  Forgejo = приёмник).
+- Бэкап: restic-репозиторий на Beget (sftp), ключ id_ed25519_forgejo на Beget,
+  таймер forgejo-backup 04:30 UTC (07:30 МСК), ретеншн 7d+4w, env-файл 600.
+- Приватное репо vault — для личного (перенос с публичного home-watchdog, решение 12.12).
+
 ## Ритм и пороги
 - Роутер пушит `home-state.json` каждые **3 мин** (cron */3 в Entware).
 - Вахтёр запускается **cron-job.org → workflow_dispatch каждые 3 мин** (custom «*/3», с 08.12 вечером);
@@ -40,6 +49,7 @@
 - `LIGHT_THRESHOLD=2` (пуша home-state) — детекция света ≈ **10–15 мин**.
 - `HB_STALE=30 мин`, `SRV_STALE=90 мин`, `LIGHT_STATE_MAX_AGE=15 мин`.
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
+
 
 ## В бою / в очереди
 - [x] 12.12: аудит VPS — этап A закрыт (веточный `if` на job check, chmod 600
@@ -61,7 +71,13 @@
       ls -l + ALLOW_WIDE_TOKEN=1).
 - [x] Строка «⚡ сейчас без света» — уже в пульсе (v5.3, код проверен 09.12;
       письма «💡 Свет вернулся / Свет отрублен» шлются напрямую с Beget, живой цикл 08:03–11:15 отработан).
-- [ ] День готовности: json_home → raw git.grimori-home.ru (снять CDN-задержку витрины), дашборд и json-exporter не трогать.
+- [ ] json_home → raw git.grimori-home.ru (снять CDN-задержку витрины): реализовано диффом
+      watchdog.py v5.12 — готов и протестирован 13.12 (py_compile OK; живой тест gh_json:
+      200 → dict, 404 → None; home_self_ok() True; md5 59290f00deb77d217a95e8bd57b33570,
+      49 877 Б). _fj_get() → https://git.grimori-home.ru/dima/home-watchdog/raw/branch/main/<path>,
+      FJ_BASE константа; пороги HOME_STALE_MIN 12→20 и LIGHT_STATE_MAX_AGE 900→1200
+      (зеркало синк 10 мин, реальный возраст копии до ~15 мин). api.github.com из кода уходит.
+      Внести через веб; после внесения — live-сверка и обновить «Ритм и пороги».
 - [x] u1host: замеры канала iperf3 (10.12) — Fair Use не душит (50 Мбит/с × 24 мин),
       CPU-гарантия 10% не ограничивала (awg burst 70.8%); вердикт: FI-Promo достаточно,
       апгрейд FI-5950X-1 не обоснован. 
@@ -75,8 +91,14 @@
       патч json-exporter-config.yml → home_net_ok (net_ok уже в v3.5).
 - [ ] u1host: обход блокировки Telegram на том же сервере (контейнеры независимы;
       после установки — порт + ufw; недельная перепроверка с учётом второго контейнера) — решение Димы 11.12.
-- [ ] 13.12: день готовности TCC + остатки этапа C аудита: systemd hardening,
-      алерты up==0/stale, fail2ban-тест в бою, retention, репетиция восстановления из бэкапа.
+- [x] 13.12: день готовности TCC выполнен (13:53–15:53): apt upgrade 15 пакетов, swap 1G
+      в fstab, Docker 29.10.2 + compose v5.8.1, Forgejo 15.0.13 + Caddy (auto-HTTPS
+      git.grimori-home.ru), pull-mirror dima/home-watchdog (синк 10 мин), приватное репо vault,
+      restic-репозиторий на Beget (sftp) + таймер forgejo-backup 04:30 UTC (07:30 МСК),
+      ретеншн 7d+4w, env-файл 600. Остатки этапа C аудита (systemd hardening, алерты
+      up==0/stale, fail2ban-тест в бою, retention, репетиция восстановления из бэкапа) —
+      статус не подтверждён, сверить с Алисой.
+
 
 ## Открытые вопросы
 - container_name json-exporter (имя контейнера без имени — проверить compose).
