@@ -165,6 +165,59 @@ def gh_json(path):
     except Exception:
         return "error"
 
+GH_API_BASE = os.environ.get(
+    "GH_API_BASE", "https://api.github.com/repos/grimori-web/home-watchdog")
+
+
+def gh_blob_github(path):
+    """bytes/None/"error": свежий файл напрямую с GitHub (api.github.com contents,
+    base64). Для mail-файлов: квитанцию пишет сам вахтёр, и её чтение через зеркало
+    Forgejo с отставанием до 10 мин превращало доставку в ретрансляцию (ночь 14.12,
+    7 одинаковых пар). v5.13: mail-файлы снова читаются напрямую; зеркало остаётся
+    только для state-файлов, где отставание до 10 мин допустимо."""
+    tok = os.environ.get("GH_TOKEN", "").strip()
+    if not tok:
+        return "error"
+    try:
+        req = urllib.request.Request(
+            f"{GH_API_BASE}/contents/{path}",
+            headers={"User-Agent": "home-watchdog/1.0",
+                     "Authorization": f"Bearer {tok}",
+                     "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+        return base64.b64decode(data.get("content", ""))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        return "error"
+    except Exception:
+        return "error"
+
+
+def gh_json_github(path):
+    """dict/None/"error": как gh_json, но напрямую с GitHub — для файлов,
+    где свежесть критична (mail-квитанция)."""
+    raw = gh_blob_github(path)
+    if raw is None or raw == "error":
+        return raw
+    try:
+        return json.loads(raw)
+    except Exception:
+        return "error"
+
+
+def gh_text_github(path):
+    """str/None/"error": как gh_text, но напрямую с GitHub — для файлов,
+    где свежесть критична (mail-outbox)."""
+    raw = gh_blob_github(path)
+    if raw is None or raw == "error":
+        return raw
+    try:
+        return raw.decode("utf-8")
+    except Exception:
+        return "error"
+
 
 def valid_timestamp(value, now=None, future_tolerance=300):
     """True/False: годится ли значение как Unix-время в секундах.
@@ -652,13 +705,13 @@ def process_mail():
     недоставленное не квитуется и повторится на следующем прогоне."""
     if channel() is None:
         return
-    raw = gh_text(MAIL_OUTBOX_FILE)
+    raw = gh_text_github(MAIL_OUTBOX_FILE)
     if raw is None:
         return
     if raw == "error":
         print("Почта: не смог прочитать mail-outbox.txt (сбой API) — пропуск прогона")
         return
-    ack = gh_json(MAIL_ACK_FILE)
+    ack = gh_json_github(MAIL_ACK_FILE)
     if ack == "error":
         # сбой чтения квитанции НЕ равен «квитанции нет»: отослать всё заново —
         # значит продублировать уже доставленные сообщения (аудит 12.12)
