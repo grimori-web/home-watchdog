@@ -137,7 +137,6 @@ MAIL_ACK_FILE = os.environ.get("MAIL_ACK_FILE", "mail-ack.json")
 MAIL_ACK_KEEP = int(os.environ.get("MAIL_ACK_KEEP", "500"))  # сколько id держать в квитанции
 
 
-
 def _fj_get(path):
     """bytes/None/"error": сырой файл с зеркала Forgejo. None = 404 (файла нет)."""
     try:
