@@ -4,13 +4,16 @@
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
 ## Версии (на 12.12.2026)
-- `watchdog.py` — **v5.11** (в main с 12.12 16:35; md5 34174b1d8d4131143fd38bdc930234ce,
-  61917 байт): v5.7 + этап B аудита 12.12 — v5.8 (local_time: ZoneInfo вместо
-  исключения, fallback gmtime+3ч остаётся), v5.9 (режим test: exit 1 при недоставке),
-  v5.10 (MAX allowlist: hostname = platform-api.max.ru), v5.11 (pulse: exit 1 при
-  недоставке отчёта). `watchdog.yml` — с 12.12 16:50 (md5 c841f3a9b79dcd2f8a3cc083130f9488,
-  6893 байт): шаг «Сохранить состояние» if: ${{ !cancelled() }}, git add с явным
-  списком (state.json events.log mail-ack.json reports/), actions закреплены по SHA
+- `watchdog.py` — **v5.12** (в бою с 13.12 19:46, коммит 9300600c5b; live md5
+  4530ccce69a41d0dd251ee7222d07b41, 62 314 Б): v5.11 + чтение gh_json/gh_text с зеркала
+  Forgejo через _fj_get() (raw, без API-квот и токена; константа FJ_BASE); пороги
+  HOME_STALE_MIN 12→20 и LIGHT_STATE_MAX_AGE 900→1200 (зеркало синк 10 мин).
+  api.github.com из кода удалён. GH_TOKEN/GH_REPO остались неиспользуемыми —
+  вычистить отдельным коммитом позже. История этапа B аудита 12.12 (v5.8–v5.11):
+  local_time (ZoneInfo), test exit 1, MAX allowlist (platform-api.max.ru), pulse exit 1.
+  `watchdog.yml` — с 12.12 16:50 (md5 c841f3a9b79dcd2f8a3cc083130f9488, 6893 байт):
+  шаг «Сохранить состояние» if: ${{ !cancelled() }}, git add с явным списком
+  (state.json events.log mail-ack.json reports/), actions закреплены по SHA
   (checkout v4.4.0, setup-python v5.6.0).
 - `wake-report.sh` (роутер) — **v3.4.3** (в бою с 12.12 08:40; md5 0cc321b0720ab0ddb65cbd8754df656d,
   22660 байт): v3.4.1 + счётные id «unix_ts-N» и purge по awk (v3.4.2) + 6 фиксов аудита:
@@ -47,7 +50,8 @@
 - bkup-config — 04:17 ежедневно; пульс — воскресенье 21:00 МСК (cron-job.org).
 - `FAIL_THRESHOLD=7` — при 3-минутном ритме **до ~21 мин** до аларма (не 35).
 - `LIGHT_THRESHOLD=2` (пуша home-state) — детекция света ≈ **10–15 мин**.
-- `HB_STALE=30 мин`, `SRV_STALE=90 мин`, `LIGHT_STATE_MAX_AGE=15 мин`.
+- `HB_STALE=30 мин`, `SRV_STALE=90 мин`; `LIGHT_STATE_MAX_AGE=20 мин` и
+  `HOME_STALE_MIN=20 мин` (оба подняты v5.12 под зеркало Forgejo, синк 10 мин).
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
 
 
@@ -71,13 +75,10 @@
       ls -l + ALLOW_WIDE_TOKEN=1).
 - [x] Строка «⚡ сейчас без света» — уже в пульсе (v5.3, код проверен 09.12;
       письма «💡 Свет вернулся / Свет отрублен» шлются напрямую с Beget, живой цикл 08:03–11:15 отработан).
-- [ ] json_home → raw git.grimori-home.ru (снять CDN-задержку витрины): реализовано диффом
-      watchdog.py v5.12 — готов и протестирован 13.12 (py_compile OK; живой тест gh_json:
-      200 → dict, 404 → None; home_self_ok() True; md5 59290f00deb77d217a95e8bd57b33570,
-      49 877 Б). _fj_get() → https://git.grimori-home.ru/dima/home-watchdog/raw/branch/main/<path>,
-      FJ_BASE константа; пороги HOME_STALE_MIN 12→20 и LIGHT_STATE_MAX_AGE 900→1200
-      (зеркало синк 10 мин, реальный возраст копии до ~15 мин). api.github.com из кода уходит.
-      Внести через веб; после внесения — live-сверка и обновить «Ритм и пороги».
+- [x] json_home → raw git.grimori-home.ru (снять CDN-задержку витрины) — v5.12 внесён
+      13.12 19:46 (коммит 9300600c5b), live-сверка зелёная: все 5 правок на месте,
+      api.github.com — 0 вхождений, живой тест чтения с зеркала пройден. Воскресный пульс
+      13.12 21:00 прошёл уже на v5.12.
 - [x] u1host: замеры канала iperf3 (10.12) — Fair Use не душит (50 Мбит/с × 24 мин),
       CPU-гарантия 10% не ограничивала (awg burst 70.8%); вердикт: FI-Promo достаточно,
       апгрейд FI-5950X-1 не обоснован. 
