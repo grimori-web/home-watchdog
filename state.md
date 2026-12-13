@@ -12,9 +12,10 @@
   вычистить отдельным коммитом позже. История этапа B аудита 12.12 (v5.8–v5.11):
   local_time (ZoneInfo), test exit 1, MAX allowlist (platform-api.max.ru), pulse exit 1.
   `watchdog.yml` — с 12.12 16:50 (md5 c841f3a9b79dcd2f8a3cc083130f9488, 6893 байт):
-  шаг «Сохранить состояние» if: ${{ !cancelled() }}, git add с явным списком
-  (state.json events.log mail-ack.json reports/), actions закреплены по SHA
-  (checkout v4.4.0, setup-python v5.6.0).
+  ... setup-python v5.6.0). Страховка vahter-backup (12.12): перед fallback
+  reset --hard незакоммиченные отчёты копируются в /tmp/vahter-backup, после reset
+  возвращаются в reports/ и коммитятся следующим прогоном. Первый бой — пульс 13.12 21:00,
+  штатно.
 - `wake-report.sh` (роутер) — **v3.4.3** (в бою с 12.12 08:40; md5 0cc321b0720ab0ddb65cbd8754df656d,
   22660 байт): v3.4.1 + счётные id «unix_ts-N» и purge по awk (v3.4.2) + 6 фиксов аудита:
   RESERV_TS только при входе в reserve; notify без реквизитов → rc 1; ndmc мусор → fallback
