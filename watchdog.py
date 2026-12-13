@@ -100,7 +100,7 @@ EVENTS_FILE = os.environ.get("EVENTS_FILE", "events.log")
 TIMEOUT = int(os.environ.get("TIMEOUT", "20"))
 
 LIGHT_THRESHOLD = int(os.environ.get("LIGHT_THRESHOLD", "2"))  # РАЗНЫХ пуша home-state подряд (3 мин между пушами)
-LIGHT_STATE_MAX_AGE = int(os.environ.get("LIGHT_STATE_MAX_AGE", "900"))  # сек; свежесть самопроверки как источника света
+LIGHT_STATE_MAX_AGE = int(os.environ.get("LIGHT_STATE_MAX_AGE", "1200"))  # сек; свежесть самопроверки как источника света (зеркало Forgejo синк 10 мин — порог 20 мин)
 PULSE_ROTATE = os.environ.get("PULSE_ROTATE", "") == "1"        # форсировать архивацию недели (для теста)
 GH_REPO = os.environ.get("GH_REPO", "grimori-web/home-watchdog")
 FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "7"))  # неудачных проверок ПОДРЯД до тревоги; крон 3 мин (07.12) — 7 прогонов ≈ 21 мин, та же задержка, что была при 4×5
@@ -110,7 +110,7 @@ FAIL_THRESHOLD = int(os.environ.get("FAIL_THRESHOLD", "7"))  # неудачны�
 # сверяется: если роутер жив и подтверждает дом — снаружи сбой только на пути GitHub→релей,
 # аларм НЕ отправляем (философия пользователя: роутер работает — пушей нет).
 HOME_STATE_FILE = os.environ.get("HOME_STATE_FILE", "home-state.json")
-HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "12"))  # свежесть самопроверки: пуш каждые 5 мин, протухшим считаем старше 12
+HOME_STALE_MIN = int(os.environ.get("HOME_STALE_MIN", "20"))  # свежесть самопроверки: пуш каждые 5 мин, зеркало Forgejo синк 10 мин — протухшим считаем старше 20
 # Dead man's switch для отчётов самого роутера: если home-state.json появился (wake-report
 # установлен) и перестал обновляться на HB_STALE_MIN минут — значит умер канал отчётов
 # (роутер, сеть или Entware-крон). Предупреждаем один раз, повтор — после восстановления.
@@ -126,28 +126,43 @@ MON_STALE_MIN = int(os.environ.get("MON_STALE_MIN", "90"))  # час пуша + 
 # общих раннеров (срыв 05.12 01:07) — токен снимает вопрос целиком.
 GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
 
+# Чтение репо (v5.12) — с зеркала Forgejo: raw-файлы без API-квот и без токена.
+# Зеркало синк раз в 10 мин, внешние отчёты могут отставать от GitHub до ~10 мин —
+# пороги свежести подняты (HOME_STALE_MIN 12→20, LIGHT_STATE_MAX_AGE 900→1200).
+FJ_BASE = os.environ.get("FJ_BASE", "https://git.grimori-home.ru/dima/home-watchdog").rstrip("/")
+
 # --- почтовый ящик роутера (v5.4) ---
 MAIL_OUTBOX_FILE = os.environ.get("MAIL_OUTBOX_FILE", "mail-outbox.txt")
 MAIL_ACK_FILE = os.environ.get("MAIL_ACK_FILE", "mail-ack.json")
 MAIL_ACK_KEEP = int(os.environ.get("MAIL_ACK_KEEP", "500"))  # сколько id держать в квитанции
 
 
-def gh_json(path):
-    """dict/None/"error": прочитать файл из репо через API. None = 404 (файла нет).
-    "error" — прочитать не удалось (рейт-лимит/сеть) — НЕ считать отсутствием файла."""
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"}
-    if GH_TOKEN:
-        headers["Authorization"] = f"Bearer {GH_TOKEN}"
+
+def _fj_get(path):
+    """bytes/None/"error": сырой файл с зеркала Forgejo. None = 404 (файла нет)."""
     try:
         req = urllib.request.Request(
-            f"https://api.github.com/repos/{GH_REPO}/contents/{path}", headers=headers)
+            f"{FJ_BASE}/raw/branch/main/{path}",
+            headers={"User-Agent": "home-watchdog/1.0"})
         with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read())
-        return json.loads(base64.b64decode(data["content"]))
+            return resp.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         return "error"
+    except Exception:
+        return "error"
+
+
+def gh_json(path):
+    """dict/None/"error": прочитать файл из репо. None = 404 (файла нет).
+    "error" — прочитать не удалось (сеть/сервер) — НЕ считать отсутствием файла.
+    Читаем с зеркала Forgejo (raw): без API-квот и токена; имя gh_json историческое."""
+    raw = _fj_get(path)
+    if raw is None or raw == "error":
+        return raw
+    try:
+        return json.loads(raw)
     except Exception:
         return "error"
 
@@ -372,20 +387,13 @@ def whoami():
 
 
 def gh_text(path):
-    """str/None/"error": содержимое файла как текст. None = 404 (файла нет)."""
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "home-watchdog/1.0"}
-    if GH_TOKEN:
-        headers["Authorization"] = f"Bearer {GH_TOKEN}"
+    """str/None/"error": содержимое файла как текст. None = 404 (файла нет).
+    Читаем с зеркала Forgejo (raw); имя gh_text историческое."""
+    raw = _fj_get(path)
+    if raw is None or raw == "error":
+        return raw
     try:
-        req = urllib.request.Request(
-            f"https://api.github.com/repos/{GH_REPO}/contents/{path}", headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read())
-        return base64.b64decode(data["content"]).decode("utf-8")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        return "error"
+        return raw.decode("utf-8")
     except Exception:
         return "error"
 
