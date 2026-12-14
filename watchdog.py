@@ -234,7 +234,7 @@ def valid_timestamp(value, now=None, future_tolerance=300):
 
 def home_state_raw():
     """dict или None: home-state.json как есть, без проверки свежести."""
-    return gh_json(HOME_STATE_FILE)
+    return gh_json_github(HOME_STATE_FILE)
 
 
 def home_state():
