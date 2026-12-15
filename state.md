@@ -4,15 +4,21 @@
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
 ## Версии (на 12.12.2026)
-- `watchdog.py` — **v5.12** (в бою с 13.12 19:46, коммит 9300600c5b; live md5
-  4530ccce69a41d0dd251ee7222d07b41, 62 314 Б): v5.11 + чтение gh_json/gh_text с зеркала
-  Forgejo через _fj_get() (raw, без API-квот и токена; константа FJ_BASE); пороги
-  HOME_STALE_MIN 12→20 и LIGHT_STATE_MAX_AGE 900→1200 (зеркало синк 10 мин).
-  api.github.com из кода удалён. GH_TOKEN/GH_REPO остались неиспользуемыми —
-  вычистить отдельным коммитом позже. История этапа B аудита 12.12 (v5.8–v5.11):
-  local_time (ZoneInfo), test exit 1, MAX allowlist (platform-api.max.ru), pulse exit 1.
+- `watchdog.py` — **v5.13** (в бою с 14.12 ~01:06, коммит bbcf99ce01; live md5
+  05e2bc20379b69ca95e18b5eb4bf62be, 51 748 симв., py_compile OK): v5.12 + mail-файлы
+  (mail-outbox.txt, mail-ack.json) читаются НАПРЯМУЮ с GitHub; зеркало Forgejo —
+  только для state-файлов (home-state, monitor-state и пр.). Причина: отставание зеркала
+  ≤10 мин делало mail-квитанцию «слепой» — вахтёр ретранслировал одни и те же письма
+  каждый тик (дубли пушов в ночь 14.12, 00:21–00:39). Ночная live-сверка: 5 маркеров
+  на месте; отличия от эталона — 2 косметических (пустая строка + сокращённый докстринг).
+  История: v5.12 (13.12 19:46, коммит 9300600c5b) — gh_json/gh_text с зеркала Forgejo
+  через _fj_get() (raw, без токена; FJ_BASE), пороги HOME_STALE_MIN 12→20,
+  LIGHT_STATE_MAX_AGE 900→1200; v5.8–v5.11 (этап B аудита 12.12): local_time (ZoneInfo),
+  test exit 1, MAX allowlist (platform-api.max.ru), pulse exit 1.
   `watchdog.yml` — с 12.12 16:50 (md5 c841f3a9b79dcd2f8a3cc083130f9488, 6893 байт):
-  ... setup-python v5.6.0). Страховка vahter-backup (12.12): перед fallback
+  шаг «Сохранить состояние» if: ${{ !cancelled() }}, git add с явным списком
+  (state.json events.log mail-ack.json reports/), actions закреплены по SHA
+  (checkout v4.4.0, setup-python v5.6.0). Страховка vahter-backup (12.12): перед fallback
   reset --hard незакоммиченные отчёты копируются в /tmp/vahter-backup, после reset
   возвращаются в reports/ и коммитятся следующим прогоном. Первый бой — пульс 13.12 21:00,
   штатно.
@@ -102,6 +108,15 @@
       статус не подтверждён, сверить с Алисой.
 - [ ] Этап C аудита (остатки): systemd hardening, алерты up==0/stale, fail2ban-тест
       в бою, retention, репетиция восстановления из бэкапа.
+- [ ] Дашборд: жёлтый порог панели «Возраст данных» 360→600 с (решение 14.12 09:31,
+      правка в Grafana за Димой); красный 900 остаётся. Причина: кэш raw пульсирует
+      0–5 мин, возраст 6–9 мин штатен (крон */3 + кэш); жёлтый горит постоянно = симптом.
+- [ ] node_exporter на TCC (план готов 14.12 09:33): docker run --network=host
+      (--pid=host, /:/host:ro,rslave, --path.rootfs=/host; НЕ публиковать порт через -p —
+      docker bridge вставляет DNAT в обход ufw), ufw allow 9100/tcp только с
+      85.198.100.79; на Beget job node_exporter_tcc → 45.83.26.50:9100, scrape 30s,
+      бэкап prometheus.yml.bak-2026-12-14. Панели дашборда не трогать (без фильтра
+      instance — обе серии появятся сами). Проверка живьём — через Диму.
 
 
 ## Открытые вопросы
