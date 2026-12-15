@@ -6,7 +6,7 @@
 ## Версии (на 15.12.2026)
 - `wake-report.sh` (роутер) — **v3.5** (в бою с 15.12 ~22:47; сборка: боевая база
   v3.4.4 + фичи черновика 11.12; apply: бэкап wake-report.sh.bak-v3.4.3, scp -O -P 222,
-  ручной прогон rc=0; md5 — сверить после заливки):
+  ручной прогон rc=0; md5 3ba508af0b702e9a19025c6ac20f377d, 28814 байт):
   ups_record_min (старт 310: ночь 06→07.12) и ups_remaining_min = рекорд − elapsed;
   расчёт вынесен из пуш-блока — рекорд ведётся и без gh.token;
   net_ok (1/0) в home-state.json → метрика home_net_ok (для волны 2 дашборда);
@@ -148,7 +148,6 @@
   
 ### Роутер (/opt/home/watchdog)
 - wake-report.sh v3.5 — в бою (с 15.12)»
-- «откаты: wake-report.sh.bak-v3.4.1, wake-report.sh.bak-v3.4.2» → добавить «, wake-report.sh.bak-v3.4.3
 - bkup-config.sh v2.7 — крон 04:17; при HTTP 409/422: GET sha → PUT с sha (обновление дневного файла);
   при сбое загрузки и любом pre-flight отказе — уведомление (TG ok:true или письмо в mail.outbox)
 - откаты: wake-report.sh.bak-v3.4.1, wake-report.sh.bak-v3.4.2, bkup-config.sh.bak-v2.4
@@ -156,6 +155,7 @@
   home-watchdog (вахтёр v5.7, счётная квитанция {"read": {id: N}}, cap 500 id), MAIL_MAX=20,
   жизнь письма 48 ч, id = «unix_ts-N» (номер внутри секунды)
 - знатный шум: grep на роутере ругается на libpcre2-8.so.0 — косметика, не фейл
+- откаты: wake-report.sh.bak-v3.4.1, wake-report.sh.bak-v3.4.2, wake-report.sh.bak-v3.4.3, bkup-config.sh.bak-v2.4
 
 ### Runner (Beget 85.198.100.79)
 - runner v2.338.2, /opt/runner, юзер ghrunner, имя jinpyjxezu, лейблы beget,vahter
