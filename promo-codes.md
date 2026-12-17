@@ -27,10 +27,21 @@ PRAZDNIK8LETBDRU, FINALSQUALIFIERS, RUMASTER21112026, TRADEWITHSHAKATU, CHOOSEYO
 
 ## Ожидают подтверждения Димы
 ### Girls' Frontline 2: Exilium
+хвост gamsgo (14.12.2026, статус не подтверждён)
+BBRSTP86ES, T8AKFT8KCY, 3FW7K69JXR — second-anniversary 12.11, вероятно истекшие.
 
 ### Solo Leveling: Arise
+ Позднее (14.12.2026): 2026_YEAR3ND (GuidesGame, добавлен 12.12, до 13.01.2027,
+награда не названа) — сообщён 14.12.2026.
 
 ### Black Desert Online
+- Сообщены 13.12.2026 (источники 12.12: asteriabdo + официальное объявление):
+  RADIANTADVENTURE (Кальфеонский приём: Крон ×50 000 + молоты + Валксы; до 22.07.2027;
+  награды уточнены 14.12 по официальному сайту: +450 ×1, +300 ×5, сундук купонов
+  обмена оружия), 26FERRICAEMBLEM (Перик 8-го ранга; до 04.02.2027),
+  26DREAMFERRICA (Иллюзия Орфис; до 04.02.2027).
+- Техработы BDO объявлены на 17.12 (официальное объявление 15.12) — купоны в этот
+  день не активировать; GYBKAPRAZDNIK истекает 18.12.
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
