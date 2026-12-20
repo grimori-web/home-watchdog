@@ -29,6 +29,8 @@ PRAZDNIK8LETBDRU, FINALSQUALIFIERS, RUMASTER21112026, TRADEWITHSHAKATU, CHOOSEYO
 ### Girls' Frontline 2: Exilium
 хвост gamsgo (14.12.2026, статус не подтверждён)
 BBRSTP86ES, T8AKFT8KCY, 3FW7K69JXR — second-anniversary 12.11, вероятно истекшие.
+Найдены 18.12.2026: 2STH8BNCKL (до 31.12), PRIDEANDCHOI (до 31.12), JONGINTIME (до 13.01.2027), HOLYDAYCOUPS (письмо Netmarble 17.12, кампания dm/261215, награда на баннерах, срок не указан).
+Найден 19.12.2026: KYKCS7QMXM (до 31.12 01:59 МСК; серия годовщинных — обещают ещё пять).
 
 ### Solo Leveling: Arise
  Позднее (14.12.2026): 2026_YEAR3ND (GuidesGame, добавлен 12.12, до 13.01.2027,
@@ -42,6 +44,9 @@ BBRSTP86ES, T8AKFT8KCY, 3FW7K69JXR — second-anniversary 12.11, вероятн�
   26DREAMFERRICA (Иллюзия Орфис; до 04.02.2027).
 - Техработы BDO объявлены на 17.12 (официальное объявление 15.12) — купоны в этот
   день не активировать; GYBKAPRAZDNIK истекает 18.12.
+- Найден 18.12.2026: 26ULTIMATEHAMMER (срок до 22.07.2027, по соседним купонам).
+- Найден 19.12.2026: 26CALPHEONSCROLL («Свиток великого путешествия»; официально с 17.12 13:00;
+  приём, вероятно, до 22.07.2027 — подтвердить в игре).
 
 ## Полезные источники
 - BDO RU: ru.playblackdesert.com (официальный раздел купонов), asteriabdo.ru/kupony-bdo (сводный, обновляется часто).
