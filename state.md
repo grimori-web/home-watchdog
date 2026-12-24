@@ -155,6 +155,12 @@
       (containerd snapshotter; /var/lib/docker — только тома) — руками не чистить.
 - [x] 24.12: ntfy-контур включён (Beget + DNS + Caddy + токен на роутере), wake-report v3.6 в бою.
 - [ ] home-scripts: внести wake-report v3.5.1 (эталон), v3.6 (боевая), diff v3.6 — реестр не пополнялся с 12.12.
+- [ ] Контроль 25.12: 03:30 первый прогон чистилки _diag (~200 МБ), 04:17 bkup → config-2026-12-25.txt
+- [ ] md5-сверка wake-report v3.6 raw на ПК (перенос с 24.12)
+- [ ] Vaultwarden на Beget — следующий (диск 66,3%, свободно 4,6 ГБ)
+- [ ] Перевыпуск PAT/bot-токена (утечка 22.12) — по-прежнему не выполнен
+- [ ] 2FA + Health Check KeePassXC (открыто с 02.12)
+- [ ] Причина невыхода Entware-dropbear при загрузке — на потом
 
 ## Открытые вопросы
 - container_name json-exporter (имя контейнера без имени — проверить compose).
