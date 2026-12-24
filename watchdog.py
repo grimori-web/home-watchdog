@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# v5.15 (24.12.2026): распределение ролей с wake-report v3.6 — свет теперь публикует
+# роутер (ntfy + письмо в outbox с маркером [ntfy:ok]/[ntfy:fail]); вахтёр — внешний
+# свидетель, а не дубль:
+# (a) process_mail(): письма с маркером [ntfy:ok] НЕ дублируются в Telegram (ntfy уже
+#     доставил на телефон), но квитуются как доставленные — строка не потеряется и не
+#     повторится; [ntfy:fail] и письма без маркера доставляются как раньше (маркер из
+#     текста перед отправкой убирается);
+# (b) свет-алармы сверяются с mail-outbox: если роутер уже доложил «Свет отрублен» /
+#     «Свет вернулся» / «Свет тоже вернулся» не более 30 мин до детекции вахтёром
+#     (роутер докладывает сразу, вахтёр — после порога в 2 пуша home-state), свой пуш
+#     не дублируем — состояние фиксируется событием с reason via_outbox; если outbox
+#     не читается или доклада нет — вахтёр действует как раньше: дубль возможен только
+#     при сбое чтения outbox, потеря сообщения — невозможна.
 # v5.11 (12.12.2026): аудит 12.12, этап B-4 — пульс: недоставка отчёта красит workflow
 # (exit 1); состояние и отчёты коммитятся даже при провале (yml, if: !cancelled()).
 # v5.10 (12.12.2026): аудит 12.12, этап B-3 — MAX_API_BASE ограничен allowlist'ом
@@ -696,8 +709,39 @@ def save_state_atomic(state):
     os.replace(tmp, STATE_FILE)
 
 
+OUTBOX_SIGHT = 1800  # v5.15: доклад роутера ищется до 30 мин до вахтёровской детекции света
+
+
+def outbox_reported(since_ts, phrases):
+    """v5.15: True — в mail-outbox есть строка с одной из фраз (свет-доклад роутера),
+    не старше начала отслеживаемого инцидента: id-время строки >= since_ts - 30 мин.
+    (Роутер докладывает сразу после события; вахтёр детектирует позже — после порога
+    в 2 пуша home-state, поэтому окно открыто «назад», а не «вперёд».)
+    False — outbox прочитан, доклада нет. None — outbox не читается (фильтр молчит:
+    вахтёр действует как раньше; дубль возможен только при сбое чтения, потеря — нет)."""
+    ob = gh_text_github(MAIL_OUTBOX_FILE)
+    if not ob or ob == "error":
+        return None
+    lo = since_ts - OUTBOX_SIGHT
+    for line in ob.splitlines():
+        ts, sep, text = line.partition("|")
+        if not sep:
+            continue
+        try:
+            row_ts = int(ts.strip().partition("-")[0])
+        except ValueError:
+            continue
+        if row_ts < lo:
+            continue
+        for p in phrases:
+            if p in text:
+                return True
+    return False
+
+
 def process_mail():
     """Почтовый ящик (v5.4): доставить исходящие роутера и оставить квитанцию.
+    v5.15: [ntfy:ok] — уже доставлено ntfy, в Telegram не дублируем (квитуем).
     mail-outbox.txt — пишет ТОЛЬКО роутер (wake-report/bkup): строки «<unix_ts>|<текст>».
     mail-ack.json — пишет ТОЛЬКО вахтёр: {"read": {"<id>": сколько строк доставлено}}
     (v5.7; старый формат-список конвертируется; в квитанции до MAIL_ACK_KEEP последних).
@@ -742,6 +786,7 @@ def process_mail():
 
     seen = {}   # id → сколько вхождений строк с этим id встречено в текущем outbox
     done = {}   # id → длина непрерывной серии успешных доставок с начала этого outbox
+    ok_skipped = 0   # v5.15: строк, доставленных ntfy и потому не дублированных в TG
     for line in raw.splitlines():
         line = line.strip()
         if not line:
@@ -759,7 +804,14 @@ def process_mail():
         seen[ts] = n + 1
         if not text or n < delivered.get(ts, 0):
             continue   # это n-е вхождение с таким id уже доставлено ранее
-        if send(text):
+        if "[ntfy:ok]" in text:
+            # v5.15: ntfy уже доставил это сообщение на телефон — в Telegram не дублируем.
+            # Квитуем по той же логике непрерывной серии: строка не потеряется и не повторится.
+            ok_skipped += 1
+            if done.get(ts, delivered.get(ts, 0)) == n:
+                done[ts] = n + 1
+            continue
+        if send(text.replace(" [ntfy:fail]", "")):
             # серия успехов непрерывна от базовой линии квитанции — можно увеличить счётчик;
             # после сбоя в середине серии дальнейшие успехи не квитируются: строка повторится
             # дублем, но не потеряется
@@ -782,7 +834,8 @@ def process_mail():
         f.write(payload + "\n")
     os.replace(tmp, MAIL_ACK_FILE)
     new_count = sum(max(0, merged[k] - delivered.get(k, 0)) for k in merged)
-    print(f"Почта: доставлено {new_count}, в квитанции {len(merged)} id.")
+    extra = f"; ntfy-ok пропущено (не дублировано): {ok_skipped}" if ok_skipped else ""
+    print(f"Почта: доставлено {new_count}{extra}, в квитанции {len(merged)} id.")
 
 
 def main():
@@ -1022,7 +1075,13 @@ def main():
             if light_on:
                 if prev_light == "OFF" and state.get("light_off_since"):
                     mins = max(1, (now_ts - state["light_off_since"]) // 60)
-                    if send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
+                    if outbox_reported(state["light_off_since"],
+                                       ("Свет вернулся", "Свет тоже вернулся")):
+                        # v5.15: роутер уже доложил — свой пуш не дублируем, только фиксация
+                        append_event("LIGHT_ON", mins=mins, reason="via_outbox")
+                        state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
+                        print(f"Свет ON: доклад роутера уже в outbox — вахтёр молчит (~{mins} мин)")
+                    elif send(f"💡 Свет вернулся в {local_time(now_ts)}. Не было ~{mins} мин. "
                             f"Всё восстановилось."):
                         append_event("LIGHT_ON", mins=mins)
                         state.update(light_state="ON", light_checks=0, light_off_since=None, light_seen_ts=None)
@@ -1045,9 +1104,14 @@ def main():
                 if checks >= LIGHT_THRESHOLD:
                     state["light_off_since"] = state.get("light_off_since") or now_ts
                     if prev_light != "OFF":
+                        if outbox_reported(state["light_off_since"], ("Свет отрублен",)):
+                            # v5.15: роутер уже доложил (ntfy/письмо) — свой пуш не дублируем
+                            state["light_state"] = "OFF"
+                            append_event("LIGHT_OFF", reason="via_outbox")
+                            print("Свет OFF: доклад роутера уже в outbox — вахтёр молчит, состояние зафиксировано")
                         # свет «OFF» фиксируем только после доставленного сообщения:
                         # если Telegram не принял — остаёмся в ON и повторяем каждый прогон (v5.2)
-                        if send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
+                        elif send(f"💡 Свет отрублен: роутер работает от ИБП — светозависимые устройства "
                                 f"не видны в Wi-Fi сети. Сеть жива, отрезан только свет."):
                             state["light_state"] = "OFF"
                             append_event("LIGHT_OFF", reason="router_on_ups")
