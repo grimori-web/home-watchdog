@@ -165,9 +165,13 @@
       Caddy-блок + reload, DNS-запись в панели). Осталось: закрыть SIGNUPS_ALLOWED,
       2FA + резервные коды, импорт SSH-ключей с ПК; bkup-контур для ~/vaultwarden/data —
       правка за Димой.
-- [ ] Перевыпуск PAT/bot-токена (утечка 22.12) — по-прежнему не выполнен
-- [ ] 2FA + Health Check KeePassXC (открыто с 02.12)
-- [ ] Причина невыхода Entware-dropbear при загрузке — на потом
+- [ ] bkup-config v2.8: добавить ~/vaultwarden/data в bkup-контур
+- [ ] перевыпуск PAT/bot-токена (утечка 22.12)
+- [ ] _diag: найти реальный путь (sudo find), сверить с чистилкой
+- [ ] kdbx: сверка md5 копии в vault с оригиналом
+- [ ] 2FA/Health Check KeePassXC
+- [ ] замеры iperf3 и Fair Use на u1host
+      
 
 ## Открытые вопросы
 - container_name json-exporter (имя контейнера без имени — проверить compose).
