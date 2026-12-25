@@ -169,7 +169,9 @@
       ретеншн 90д, Forgejo-mirror backups). md5 ba2c06fe067f194893d2675b8cebc440
 - [x] PAT-перевыпуск 25.12: trigger (R/W, до 04.03.2027) + repo (R/W code, до 23.02.2027);
       обновлены роутер, cron-job.org, ~/.gh.monitor-pat
-- [ ] 2FA/Health Check KeePassXC      
+- [ ] 2FA/Health Check KeePassXC
+- [ ] Чистка дубликатов vault (импорт из двух баз kdbx); исходные kdbx на Яндекс Диске
+
 
 ## Открытые вопросы
 - container_name json-exporter (имя контейнера без имени — проверить compose).
