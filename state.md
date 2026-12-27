@@ -194,6 +194,9 @@
       (bookmarks-sync, home-scripts, home-watchdog-backups), data/gitea, ssh, dumps.
       /tmp/restore-test удалён.
 - [ ] systemd hardening TCC → пакет волны 2 (низкий риск, не срочно).
+- [x] 27.12: NodeCPUSteal первый живой firing (u1host, фон 3.6–5.9% за 6 ч — шумный
+      сосед одноядерного VPS). Порог поднят 0.05 → 0.10, summary поправлен.
+      Бэкап: alerts.yml.bak-20261227-2.
 
 ## Открытые вопросы
 - Перенос пульса на сервер — пульс пока не грешил, остаётся на runner'е (решение Димы 27.12).
