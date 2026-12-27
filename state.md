@@ -3,7 +3,7 @@
 Правило: любое изменение параметров системы сначала попадает сюда, потом в память.
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
-## Версии (на 24.12.2026)
+## Версии (на 27.12.2026)
 - `watchdog.py` (GitHub) — **v5.15** (в бою с 24.12 16:10; коммит ec228deeab; live md5
   828150411e447f93cf4b7581b5815644, 69643 байт): база v5.14 + распределение ролей —
   письма с маркером [ntfy:ok] не дублируются в TG (квитируются как раньше), [ntfy:fail]
@@ -39,12 +39,14 @@
   возвращаются в reports/ и коммитятся следующим прогоном. Первый бой — пульс 13.12 21:00,
   штатно.
 - `bkup-config.sh` (роутер) — **v2.8** (в бою с 27.12 15:28; md5 68aeaf7b30b9bac0d8ded987be9087be,
-  11078 байт): база v2.7 + тело PUT через временный файл (printf '%s' "$BODY" > BODY_FILE,
-  curl --data-binary "@$BODY_FILE"): running-config вырос до 113871 байт, base64-тело
-  ~152 КиБ превысило MAX_ARG_STRLEN (128 КиБ на аргумент) → exec curl падал E2BIG,
-  stderr подавлен, CODE пуст — «HTTP нет» (аларм 27.12 04:17 + ручные прогоны).
-  GET-тест подтвердил живость DNS/TLS/токена; md5 на роутере сверена 27.12 15:30.
-  Бэкап: bak-v2.7.
+  11078 байт; деплой 15:28, резерв bak-v2.7 до перезаписи, md5 на роутере сверена 15:30)
+  База v2.8: тело PUT через временный файл (printf '%s' "$BODY" > BODY_FILE,
+  curl --data-binary "@$BODY_FILE") — running-config вырос до 113871 байт,
+  base64-тело ~152 КиБ превысило MAX_ARG_STRLEN (128 КиБ на аргумент) → exec curl
+  падал E2BIG, stderr подавлен, CODE пуст — «HTTP нет» (аларм 27.12 04:17 и ручные
+  прогоны). GET-тест подтвердил живость DNS/TLS/токена/URL. Ручной прогон 27.12
+  создал config-2026-12-27.txt — дыра за 27-е закрыта. Первый автоматический крон
+  на v2.8: 28.12 04:17 (контроль).
 - `monitor-report.py` (Beget) — **v3** (в бою с 12.12): строгая проверка прав на секреты.
 - Хранилище версий боевых файлов — приватный репо **home-scripts** (12.12): README
   с реестром (версии, размеры, md5) + боевые копии wake-report, bkup-config и 6
@@ -121,7 +123,7 @@
       лестницей 0 «🟢 Дом в порядке» / 1 «🌐 Интернета нет (все каналы)» / 2 «⚡ Света нет
       (на АКБ)» / 3 «🚨 Света нет + интернета нет» / 4 «⚠️ Вахтёр молчит»;
       патч json-exporter-config.yml → home_net_ok (net_ok уже в v3.5).
-- [x] 27.12: u1host обход блокировки Telegram — внедрён; фактически перешли на ntfy, TG-обход вторичен
+- [x] внедрён 27.12; фактически перешли на ntfy — TG-обход вторичен.
 - [x] 13.12: день готовности TCC выполнен (13:53–15:53): apt upgrade 15 пакетов, swap 1G
       в fstab, Docker 29.10.2 + compose v5.8.1, Forgejo 15.0.13 + Caddy (auto-HTTPS
       git.grimori-home.ru), pull-mirror dima/home-watchdog (синк 10 мин), приватное репо vault,
@@ -137,7 +139,9 @@
 - [x] 15.12: node_exporter на TCC — в бою (v1.13.1, systemd,
       9100 с 85.198.100.79; джоба node_tcc scrape 1m; алармы TCC* inactive; дашборд собран)
 - [x] 27.12: калибровка АКБ — замеры раз в 30 мин, итог 26,5 ч (сходится с рекордом 1594 мин)
-- [x] 27.12: панель «Питание дома» — last_over_time(home_ups_on_battery{...}[15m])
+- [x] 27.12: last_over_time(home_ups_on_battery{
+  instance="https://raw.githubusercontent.com/grimori-web/home-watchdog/main/home-state.json",
+  job="json_home"}[15m])
 - [x] wake-report п.7 — реализован в v3.4.4 (в составе v3.5)
 - [x] 26.12: мелкие правки дашборда внесены (generation 173): panel-14 max убран,
       panel-19 легенда «Изумруд (rtt)» со скобкой, panel-3/18 max:1000 убраны
@@ -157,7 +161,8 @@
       ~69 МБ/день). Ручной прогон 25.12: 484→378 МБ.. Docker 29 хранит образы в /var/lib/containerd
       (containerd snapshotter; /var/lib/docker — только тома) — руками не чистить.
 - [x] 24.12: ntfy-контур включён (Beget + DNS + Caddy + токен на роутере), wake-report v3.6 в бою.
-- [x] (bkup 25.12 отработал 04:17, чистилка отработала, окно сокращено 25.12);
+- [x] 25.12: bkup отработал 04:17 (config-2026-12-25.txt создан), чистилка отработала
+      (окно сокращено до -mtime +3, 484→378 МБ).
 - [x] снята 27.12 (устарела: реестр на v3.6.1);
 - [x] 24.12: home-scripts — v3.5.1 эталон и v3.6 боевая внесены (diff не нужен).
       Осталось: md5-сверка raw на ПК (v3.6.1 внесён в реестр 25.12: 39159, 475a89e4).
@@ -183,10 +188,16 @@
 - [x] 27.12: алерты — закрыт добавлением ExporterDown (up{job=~"node_(tcc|u1host)|
       json_home|blackbox_..."} == 0, for 5m, warning). Бэкап alerts.yml.bak-20261227.
       Stale дублировать в Prometheus не нужно — вахтёр + панель «Возраст данных».
+- [x] 27.12: репетиция восстановления — закрыт: restic restore latest → /tmp/restore-test,
+      4714 файлов / 47.3 MiB за 3 с (снапшот 40d6d0f4). Состав полный: backup.sh,
+      restic.env (600), docker-compose.yml, caddy/Caddyfile, data/git/repositories
+      (bookmarks-sync, home-scripts, home-watchdog-backups), data/gitea, ssh, dumps.
+      /tmp/restore-test удалён.
+- [ ] systemd hardening TCC → пакет волны 2 (низкий риск, не срочно).
 
 ## Открытые вопросы
 - Перенос пульса на сервер — «подумаю».
-
+  
 ## 08.12.2026 — вечер: кит внедрён, runner в бою
 
 ### День 0 TheCrownedClown — выполнен (21:40–22:17)
@@ -232,7 +243,8 @@
   home-watchdog (вахтёр v5.7, счётная квитанция {"read": {id: N}}, cap 500 id), MAIL_MAX=20,
   жизнь письма 48 ч, id = «unix_ts-N» (номер внутри секунды)
 - знатный шум: grep на роутере ругается на libpcre2-8.so.0 — косметика, не фейл
-- откаты: wake-report.sh.bak-v3.4.1, wake-report.sh.bak-v3.4.2, wake-report.sh.bak-v3.4.3, bkup-config.sh.bak-v2.4
+- откаты: wake-report.sh.bak-v3.4.1, wake-report.sh.bak-v3.4.2, wake-report.sh.bak-v3.4.3, bkup-config.sh.bak-v2.4,
+  bkup-config.sh.bak-v2.7
 
 ### Runner (Beget 85.198.100.79)
 - runner v2.338.2, /opt/runner, юзер ghrunner, имя jinpyjxezu, лейблы beget,vahter
