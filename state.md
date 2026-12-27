@@ -139,13 +139,12 @@
       нагрузкой → точки раз в 10–15 мин → таблица «напряжение → остаток» → v3.5.1
 - [ ] метрика home_net_ok в json-exporter + дашборд (волна 2) — НЕ срочно
 - [x] wake-report п.7 — реализован в v3.4.4 (в составе v3.5)
-- [ ] Пинг-панели дашборда: переименовать панели и поставить Min=0 на оси
-      (предложение 15.12, статус не подтверждён). Панель «Изумруд (https)» показывает
-      probe_duration_seconds{job="blackbox_http"} (HTTP), не ICMP; чистый RTT —
-      probe_icmp_duration_seconds{phase="rtt"}. Дубли ICMP — копировщик на входе в
-      109.110.64.0/24 (LANCOM), вне контроля Димы; для мониторинга вред negligible;
-      заявка СевСтар готова (reports/icmp-duplicates-ticket-draft.md, 10,5 КБ).
-      Потери seq — вероятно ICMP-лимитер, не алармить.
+- [x] 26.12: мелкие правки дашборда внесены (generation 173): panel-14 max убран,
+      panel-19 легенда «Изумруд (rtt)» со скобкой, panel-3/18 max:1000 убраны
+      (пики таймаутов не режутся); panel-8/14/13 → group=~"exp|forgejo"; panel-12/16
+      перепрофилированы в суточную доступность avg_over_time(...[24h])*100, пороги
+      0/95/99.5, заголовки «(24 ч)». Live-стат Жив/Мёртв остаётся только в Полосе
+      жизни — решение Димы.
 - [x] DNS grimori.netcraze.link = 130.255.141.80 — прямой (LANCOM /20), KeenDNS-relay
       снят (15.12); NTP роутера закрыт 15.12 23:41 (Date = UTC, drift −0,3 с;
       отставание ~16,5 ч из наблюдения 14.12 — разовый артефакт старых логов/кэша).
@@ -153,14 +152,15 @@
       Остались: автостоп через реле в ветке АКБ→роутер (схема — за Димой);
       панель «Питание дома» → last_over_time(home_ups_on_battery…) — не подтверждена.
 - [x] 24.12: чистка диска Beget 78%→66,3% (виновники: _diag раннера 1,5 ГБ, ~90 МБ/день —
-      неротируемый; journal; apt). Кран закрыт: /etc/cron.d/runner-diag-cleanup (03:30,
-      find _diag -mtime +7 -delete). Docker 29 хранит образы в /var/lib/containerd
+      неротируемый; journal; apt). Кран закрыт: /etc/cron.d/runner-diag-cleanup (03:30; окно -mtime +3 — сокращено
+      25.12 22:04 с +7, бэкап .bak-20261225; равновесие ~270–330 МБ; источник — Worker-логи
+      ~69 МБ/день). Ручной прогон 25.12: 484→378 МБ.. Docker 29 хранит образы в /var/lib/containerd
       (containerd snapshotter; /var/lib/docker — только тома) — руками не чистить.
 - [x] 24.12: ntfy-контур включён (Beget + DNS + Caddy + токен на роутере), wake-report v3.6 в бою.
 - [ ] Контроль 25.12: 03:30 первый прогон чистилки _diag (~200 МБ), 04:17 bkup → config-2026-12-25.txt
 - [ ] md5-сверка wake-report v3.6 raw на ПК (перенос с 24.12)
 - [x] 24.12: home-scripts — v3.5.1 эталон и v3.6 боевая внесены (diff не нужен).
-      Осталось: внести v3.6.1 в реестр, md5-сверка raw на ПК.
+      Осталось: md5-сверка raw на ПК (v3.6.1 внесён в реестр 25.12: 39159, 475a89e4).
 - [x] 25.12: Vaultwarden на Beget поднят (v1.37.5, 127.0.0.1:8082, ADMIN_TOKEN argon2,
       Caddy-блок + reload, DNS-запись в панели). Осталось: закрыть SIGNUPS_ALLOWED,
       2FA + резервные коды, импорт SSH-ключей с ПК; bkup-контур для ~/vaultwarden/data —
@@ -168,7 +168,11 @@
 - [x] Бэкап vault: vault-backup.sh v1.0.2 (Beget, крон 05:00, AES-256, git-data API,
       ретеншн 90д, Forgejo-mirror backups). md5 ba2c06fe067f194893d2675b8cebc440
 - [x] PAT-перевыпуск 25.12: trigger (R/W, до 04.03.2027) + repo (R/W code, до 23.02.2027);
-      обновлены роутер, cron-job.org, ~/.gh.monitor-pat
+      обновлены роутер, cron-job.org, ~/.gh.monitor-pat;
+      26.12: Forgejo-зеркала (home-watchdog-backups) чинились из-за пропущенного
+      места — невалидный repo-токен в Authorization (diagnostics: docker logs forgejo
+      SyncMirrors). Урок: при Regenerate PAT инвентаризировать cron-job.org И
+      Forgejo-зеркала.
 - [ ] 2FA/Health Check KeePassXC
 - [ ] Чистка дубликатов vault (импорт из двух баз kdbx); исходные kdbx на Яндекс Диске
 
@@ -179,8 +183,6 @@
 - Перенос пульса на сервер — «подумаю».
 - reset --hard после 3 неудачных пушей — решено 12.12: вариант «страховка» — перед
   reset незакоммиченные отчёты копируются в /tmp; реализация — патч watchdog.yml.
-- DNS vault.grimori-home.ru: на 08:25 25.12 авторитативные NS пусты (лимит A-записей
-  8/10 — не причина); контролировать до суток, затем поддержка Beget.
 
 ## 08.12.2026 — вечер: кит внедрён, runner в бою
 
