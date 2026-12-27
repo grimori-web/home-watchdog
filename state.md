@@ -177,6 +177,12 @@
       daily 21–27.12, restic check «no errors»; дамп в /tmp/forgejo-dump.zip,
       snapshot 40d6d0f4 47.3 MiB (рост ~2–3 МБ/день). Шум «no $HOME for restic cache» —
       косметика (Environment=HOME=/root при желании).
+- [x] 27.12: fail2ban-тест в бою — закрыт: sshd TCC, 718 failed / 34 banned
+      суммарно, currently 0. Джейл nginx-noauth не настроен (веб без jail) —
+      кандидат на будущее, не блокер.
+- [x] 27.12: алерты — закрыт добавлением ExporterDown (up{job=~"node_(tcc|u1host)|
+      json_home|blackbox_..."} == 0, for 5m, warning). Бэкап alerts.yml.bak-20261227.
+      Stale дублировать в Prometheus не нужно — вахтёр + панель «Возраст данных».
 
 ## Открытые вопросы
 - Перенос пульса на сервер — «подумаю».
