@@ -92,6 +92,10 @@
 - Алиасы ПК: mon/u1/tcc/ghost (сквозной вход ПК→хаб→beget/tcc/u1host одним словом);
   хаб-алиасы: mon/u1/tcc. Ключи per-target: id_ed25519_hub_beget/exp/tcc.
 - Мониторинг: node-exporter (apt) 9100 + blackbox_tcp_ghost на 22222 — оба UP (29.12 20:07).
+- Проба двери: blackbox_tcp_ghost (tcp_connect 159.194.198.176:22222, group=hub,
+  scrape 30s); ExporterDown-regex дополнен blackbox_tcp_ghost (дыра «мёртвый
+  blackbox → probe stale → SiteDown молчит» закрыта); death-двери накрывается
+  SiteDown (critical) через group≠forgejo.
 
 ## Ритм и пороги
 - Роутер пушит `home-state.json` каждые **3 мин** (cron */3 в Entware).
