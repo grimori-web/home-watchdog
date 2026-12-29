@@ -91,7 +91,10 @@
   (pam_google_authenticator, секрет в vault).
 - Алиасы ПК: mon/u1/tcc/ghost (сквозной вход ПК→хаб→beget/tcc/u1host одним словом);
   хаб-алиасы: mon/u1/tcc. Ключи per-target: id_ed25519_hub_beget/exp/tcc.
-- Мониторинг: node-exporter (apt) 9100 + blackbox_tcp_ghost на 22222 — оба UP (29.12 20:07).
+- Мониторинг: node-exporter (apt) 9100 — job ghost-hub (instance ghost-hub, group hub,
+  1m) + blackbox_tcp_ghost (tcp_connect 22222, group hub, 30s); оба UP (29.12 20:07).
+  ExporterDown покрывает обе джобы; SiteDown накрывает дверь (critical); Node-алерты
+  расширены на ghost-hub.
 - Проба двери: blackbox_tcp_ghost (tcp_connect 159.194.198.176:22222, group=hub,
   scrape 30s); ExporterDown-regex дополнен blackbox_tcp_ghost (дыра «мёртвый
   blackbox → probe stale → SiteDown молчит» закрыта); death-двери накрывается
