@@ -140,8 +140,8 @@
       9100 с 85.198.100.79; джоба node_tcc scrape 1m; алармы TCC* inactive; дашборд собран)
 - [x] 27.12: калибровка АКБ — замеры раз в 30 мин, итог 26,5 ч (сходится с рекордом 1594 мин)
 - [x] 27.12: last_over_time(home_ups_on_battery{
-  instance="https://raw.githubusercontent.com/grimori-web/home-watchdog/main/home-state.json",
-  job="json_home"}[15m])
+      instance="https://raw.githubusercontent.com/grimori-web/home-watchdog/main/home-state.json",
+      job="json_home"}[15m])
 - [x] wake-report п.7 — реализован в v3.4.4 (в составе v3.5)
 - [x] 26.12: мелкие правки дашборда внесены (generation 173): panel-14 max убран,
       panel-19 легенда «Изумруд (rtt)» со скобкой, panel-3/18 max:1000 убраны
@@ -197,6 +197,8 @@
 - [x] 27.12: NodeCPUSteal первый живой firing (u1host, фон 3.6–5.9% за 6 ч — шумный
       сосед одноядерного VPS). Порог поднят 0.05 → 0.10, summary поправлен.
       Бэкап: alerts.yml.bak-20261227-2.
+- [x] 29.12: контроль крона v2.8 — config-2026-12-28.txt (04:17) и config-2026-12-29.txt
+      (04:17) на месте, крон на v2.8 стабилен два дня подряд. Тема bkup закрыта полностью.
 
 ## Открытые вопросы
 - Перенос пульса на сервер — пульс пока не грешил, остаётся на runner'е (решение Димы 27.12).
