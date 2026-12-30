@@ -84,21 +84,59 @@
 - SevStar блокировал только api.telegram.org — ntfy проходит, канал снимает ограничение Telegram.
 
 ### SSH-хаб Ghost Hub (Beget, 159.194.198.176) — с 29.12
-- Beget-подсеть (тот же аккаунт), Ubuntu 26.04, 1/1/10, 264 ₽/мес; hostname penbygxuqa.
+- Beget-подсеть (тот же аккаунт), Ubuntu 26.04, 1/1/10, 264 ₽/мес;
+  hostname ghost-hub (hostnamectl + /etc/hosts, 30.12 09:29).
 - День 0 завершён 29.12 (19:11–20:53): юзер dima+sudo по ключу id_ed25519_ghost (ПК),
   root мёртв (PermitRootLogin no), порт 22222, ufw, fail2ban (backend systemd,
   Journal matches ssh.service), journald 300M. Emergency-дверь: пароль+TOTP
   (pam_google_authenticator, секрет в vault).
 - Алиасы ПК: mon/u1/tcc/ghost (сквозной вход ПК→хаб→beget/tcc/u1host одним словом);
   хаб-алиасы: mon/u1/tcc. Ключи per-target: id_ed25519_hub_beget/exp/tcc.
+  Полным комплектом в vault (30.12 09:50) — аварийный сценарий замкнут: emergency-дверь
+  → vault → ключ → целевые. На emergency на хабе постоянно лежат все 3 ключа hub→серверы
+  (30.12 12:04) — риск компрометации двери = доступ ко всем трём; смягчено passphrase
+  на id_ed25519 (ПК) и u1test_key + ssh-agent автозапуск (30.12 16:20).
 - Мониторинг: node-exporter (apt) 9100 — job ghost-hub (instance ghost-hub, group hub,
   1m) + blackbox_tcp_ghost (tcp_connect 22222, group hub, 30s); оба UP (29.12 20:07).
-  ExporterDown покрывает обе джобы; SiteDown накрывает дверь (critical); Node-алерты
-  расширены на ghost-hub.
+  ExporterDown покрывает обе джобы;
+  SiteDown исключает group=hub; смерть двери — отдельный алерт GhostDoorDown
+  (critical, for 2m, TCP 22222), добавлен 30.12 12:55, promtool SUCCESS 13 rules.
+  md5: prometheus.yml 82474ce8fa61d9c19786532a002ed6bf (восстановлен после порчи
+  UTF-8+CRLF 16:34), alerts.yml 2357957db9def73c525f1956bc6e46d4 — обе внесены
+  в реестр home-scripts 30.12 16:36.
 - Проба двери: blackbox_tcp_ghost (tcp_connect 159.194.198.176:22222, group=hub,
   scrape 30s); ExporterDown-regex дополнен blackbox_tcp_ghost (дыра «мёртвый
   blackbox → probe stale → SiteDown молчит» закрыта); death-двери накрывается
   SiteDown (critical) через group≠forgejo.
+
+### TCC (45.83.26.50) — с 30.12
+- Пользователь dima+sudo (ключи dima-laptop/dima-desktop/hub-to-tcc, docker-группа),
+  root мёртв (PermitRootLogin no, sshd -T проверен); временные emergency-ключи удалены.
+  Перевод завершён 30.12 11:36; вход отработан на практике через emergency-дверь
+  (Дима был на работе — сценарий себя показал).
+- SSH-харден (C1, 13:06): MaxAuthTries 3, LoginGraceTime 20, AllowUsers dima,
+  ClientAliveInterval 300/2, X11 no, UseDNS no (бэкапы .bak/.bak2-20261230).
+- systemd hardening (C3, 15:53): scores node_exporter 5.0, fail2ban 5.7, ssh 6.6,
+  cron 6.8, forgejo-backup 5.8 (ручной прогон 2м25с, restic «no errors», 9 снапшотов);
+  маски ModemManager/multipathd/fwupd; chrony и docker/containerd сознательно не тронуты;
+  cron drop-in — ProtectHome удалён (sed), молчаливый отказ исключён (20:11–20:12).
+- Этап C аудита TCC: закрыт полностью 30.12.
+
+### u1host (179.198.50.46) — с 30.12
+- Пользователь dima+sudo (ПК-ключ + hub-to-u1host), root мёртв, sshd -T проверен.
+- ssh 6.4; node_exporter — docker-контейнер (nobody, --path.rootfs=/host, с 24.12) —
+  не тронут по правилу.
+
+### Beget — hardening (30.12 17:00)
+- Маски: ModemManager/multipathd/udisks2; ssh 6.4, fail2ban 5.7 (тест бана пройден),
+  cron 6.8, caddy 5.4 (ntfy-прокси 200). Весь вахтёр-стек — docker (юнита ntfy нет);
+  serial-getty@ttyS0, beget-agent, actions.runner не трогали.
+- Инцидент cron (17:20): ProtectHome=read-only в drop-in cron → /home RO →
+  monitor-report.py не мог append в report.log → молчаливый отказ ~92 мин
+  (алерт ntfy 17:39 «monitor-state не обновлялся ~92 мин»; cron CMD выполнялся,
+  ошибка bash отброшена «No MTA»). Фикс: sed '/ProtectHome/d' + restart cron;
+  crontab возвращён на «7 * * * *» (20:11, подтверждено crontab -l);
+  функциональный тест 17:55:01 прошёл (ts 1798642501) — КРОН ЖИВ.
 
 ## Ритм и пороги
 - Роутер пушит `home-state.json` каждые **3 мин** (cron */3 в Entware).
@@ -112,6 +150,8 @@
 - `HB_STALE=30 мин`, `SRV_STALE=90 мин`; `LIGHT_STATE_MAX_AGE=20 мин` и
   `HOME_STALE_MIN=20 мин` (оба подняты v5.12 под зеркало Forgejo, синк 10 мин).
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
+- Метрики json_home (7): home_state_ts, home_up, home_light_on, home_ups_on_battery,
+  home_ups_batt_min, home_mains_ok, home_power_w. wake-report публикует каждые ~3 мин.
 
 ## В бою / в очереди
 - [x] 12.12: аудит VPS — этап A закрыт (веточный `if` на job check, chmod 600
@@ -139,10 +179,13 @@
       на ПК Remove-NetFirewallRule -DisplayName "Allow iPerf3".
 - [x] 11.12: дашборд пересобран и закрыт: «Вахтёр на Страже» (19 панелей + 3 ряда
       Дом/Сервера/Каналы), бэкап в репо 77 548 байт, «Дом и крепость.json» удалён из корня.
-- [ ] Волна 2 (дашборд, 16–17.12): сводная панель дома — math-expr с приоритетной
-      лестницей 0 «🟢 Дом в порядке» / 1 «🌐 Интернета нет (все каналы)» / 2 «⚡ Света нет
-      (на АКБ)» / 3 «🚨 Света нет + интернета нет» / 4 «⚠️ Вахтёр молчит»;
-      патч json-exporter-config.yml → home_net_ok (net_ok уже в v3.5).
+- [x] 30.12: сводная панель дома (лестница v4) — завершена 19:25; все 4 состояния
+      подтверждены живьём (тест крон-стоп 18:28 → «⚠️ Вахтёр молчит» с ~18:40,
+      возврат 19:21). Финальный expr: ветка 4 первой,
+      ((time()-last_over_time(home_state_ts[24h])) > 600) * 0 + 4.
+      Хвосты: тесты 2/3 лестницы (правки json mains_ok/ups_on_battery) — отложены;
+      HB_STALE_MIN=30 — пуш за молчание не подтверждён.
+- [ ] json-exporter: container_name + home_net_ok (config.yml) — один force-recreate.
 - [x] внедрён 27.12; фактически перешли на ntfy — TG-обход вторичен.
 - [x] 13.12: день готовности TCC выполнен (13:53–15:53): apt upgrade 15 пакетов, swap 1G
       в fstab, Docker 29.10.2 + compose v5.8.1, Forgejo 15.0.13 + Caddy (auto-HTTPS
@@ -211,15 +254,17 @@
       restic.env (600), docker-compose.yml, caddy/Caddyfile, data/git/repositories
       (bookmarks-sync, home-scripts, home-watchdog-backups), data/gitea, ssh, dumps.
       /tmp/restore-test удалён.
-- [ ] systemd hardening TCC → пакет волны 2 (низкий риск, не срочно).
+- [x] 30.12: systemd hardening — закрыт полностью (TCC C1–C3 + периметр: Beget, ghost-hub, u1host ssh).
 - [x] 27.12: NodeCPUSteal первый живой firing (u1host, фон 3.6–5.9% за 6 ч — шумный
       сосед одноядерного VPS). Порог поднят 0.05 → 0.10, summary поправлен.
       Бэкап: alerts.yml.bak-20261227-2.
 - [x] 29.12: контроль крона v2.8 — config-2026-12-28.txt (04:17) и config-2026-12-29.txt
       (04:17) на месте, крон на v2.8 стабилен два дня подряд. Тема bkup закрыта полностью.
 - [ ] Хаб: интеграция Ghost Hub в вахтёр; ключ на ноут (id_ed25519_ghost_laptop →
-      authorized_keys хаба); перевод TCC и u1host на dima+sudo — с прогоном
-      (проверить docker-группу TCC).
+      authorized_keys хаба) — ждёт спокойного света; монитор_state_ts не экспортируется
+      в Prometheus (опция в очередь); монитор_алерт-счётчик «сбой API» (кандидат).
+- [x] 30.12 16:06: офисный ключ — решение «нет» (emergency-дверь = штатный офисный
+      путь; недоверие админу; YubiKey/FIDO2 — будущее).
 
 ## Открытые вопросы
 - Перенос пульса на сервер — пульс пока не грешил, остаётся на runner'е (решение Димы 27.12).
@@ -345,7 +390,17 @@
 - container_name json-exporter — проверено 27.12: не задан, фактическое имя
   monitoring-json-exporter-1; явное имя задать пакетом волны 2 вместе с
   home_net_ok-патчем config.yml (один force-recreate).
-
+- 30.12 19:40–19:52: при пустом/невалидном GH_TOKEN в окружении прогона все gh_* =
+  "error" («сбой API») — hb/свет/почта дезактивированы именно в час события, пуш
+  «Роутер перестал отчитываться» не ушёл. api.github.com жив (200 анонимно), токен жив
+  (повтор с PAT — 200); причина — секрет GH_TOKEN не доехал до окружения. Дима обновил
+  секрет (Settings → Secrets → Actions) — прогон 19:52 чист, «сбой API» исчез.
+  End-to-end вахтёр подтверждён: правка ts в home-state.json (−2 ч) → пуш «⏰ Роутер
+  перестал отчитываться ~121 мин» 19:57, «🔄 Роутер снова отчитывается» 20:03; полоса
+  фиолетовая 20:02:15–20:07:30, возврат 🟢. Кандидат (решение за Димой): счётчик подряд
+  «сбой API» по home-state → пуш «вахтёр не может прочитать состояние» после 3–4 прогонов.
+- generation 177 (30.12): панель 17 mapping 3→🔴 Мёртв; displayName-оверрайды TCC/Ghost_Hub;
+  имена таргетов node-exporter:9100=Beget/TheCrownedClown/u1host/ghost-hub
 
 ### Инцидент 21:12–21:15 (живое подтверждение)
 - ISP умер ~21:12, резерв 3 мин; свет не мигал, ИБП не разряжен (ups_on_battery=0)
