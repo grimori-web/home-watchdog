@@ -104,10 +104,6 @@
   md5: prometheus.yml 82474ce8fa61d9c19786532a002ed6bf (восстановлен после порчи
   UTF-8+CRLF 16:34), alerts.yml 2357957db9def73c525f1956bc6e46d4 — обе внесены
   в реестр home-scripts 30.12 16:36.
-- Проба двери: blackbox_tcp_ghost (tcp_connect 159.194.198.176:22222, group=hub,
-  scrape 30s); ExporterDown-regex дополнен blackbox_tcp_ghost (дыра «мёртвый
-  blackbox → probe stale → SiteDown молчит» закрыта); death-двери накрывается
-  SiteDown (critical) через group≠forgejo.
 
 ### TCC (45.83.26.50) — с 30.12
 - Пользователь dima+sudo (ключи dima-laptop/dima-desktop/hub-to-tcc, docker-группа),
