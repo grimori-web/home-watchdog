@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# v5.16 (31.12.2026): счётчик «сбой API» — после API_FAIL_PUSH_AFTER прогонов подряд без чтения
+# home-state.json вахтёр пушит «слеп» вместо молчаливого пропуска (инцидент 30.12: GH_TOKEN пуст).
 # v5.15 (24.12.2026): распределение ролей с wake-report v3.6 — свет теперь публикует
 # роутер (ntfy + письмо в outbox с маркером [ntfy:ok]/[ntfy:fail]); вахтёр — внешний
 # свидетель, а не дубль:
@@ -133,6 +135,7 @@ HB_STALE_MIN = int(os.environ.get("HB_STALE_MIN", "30"))
 # через monitor-report.py; если протух на MON_STALE_MIN минут — умер сервер/сеть/крон.
 MONITOR_STATE_FILE = os.environ.get("MONITOR_STATE_FILE", "monitor-state.json")
 MON_STALE_MIN = int(os.environ.get("MON_STALE_MIN", "90"))  # час пуша + запас на паузы GitHub
+API_FAIL_PUSH_AFTER = int(os.environ.get("API_FAIL_PUSH_AFTER", "3"))  # v5.16: подряд «сбой API» до пуша
 
 # Токен GitHub (секрет GH_TOKEN в workflow): аутентифицированные чтения API — 5000/час
 # вместо 60/час без токена. С двумя файлами за прогон уже рискуем рейтинг-лимитом
@@ -1001,13 +1004,30 @@ def main():
     # Работает только когда дом жив: при DOWN дублировать факты не нужно — аларм уже послан.
     if alive:
         hs_raw = home_state_raw()
-
+        if hs_raw != "error":
+            # v5.16: чтение живо (dict или честное «файла нет») — гасим счётчик сбоев API
+            if state.get("api_fail_pushed"):
+                if send("🔄 Чтение home-state.json восстановилось."):
+                    append_event("API_OK")
+                    state["api_fail_pushed"] = False
+                # иначе флаг держим — повтор на следующем прогоне (v5.2)
+            state["api_fail_streak"] = 0
         # heartbeat: жив ли канал отчётов самого роутера (home-state.json).
         # Активен только когда wake-report установлен (файл есть). При сбое чтения API
         # контроль пропускает прогон и НЕ перезаряжается (иначе съедает восстановление).
         if hs_raw is None:
             state["hb_warned"] = False   # файла нет — контроль неактивен (wake-report не установлен)
         elif not isinstance(hs_raw, dict):
+            state["api_fail_streak"] = state.get("api_fail_streak", 0) + 1
+            streak = state["api_fail_streak"]
+            if streak >= API_FAIL_PUSH_AFTER and not state.get("api_fail_pushed"):
+                append_event("API_FAIL", n=streak)
+                if state.get("status") != "DOWN":
+                    if send(f"❌ Вахтёр не может прочитать home-state.json уже {streak} прогонов подряд "
+                            f"— контроль состояния дома приостановлен (GitHub API или GH_TOKEN)."):
+                        state["api_fail_pushed"] = True
+                else:
+                    state["api_fail_pushed"] = True
             print("Heartbeat: не смог прочитать home-state.json (сбой API) — контроль пропускает прогон, состояние не трогаем")
         else:
             hb_ts = hs_raw.get("ts")
