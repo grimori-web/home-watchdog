@@ -446,6 +446,24 @@
   Локально не чинится (модули — слой хоста). sshd жёсткий (ключ, AllowUsers dima,
   MaxAuthTries 3), брутфорс-фон ~507 неудач за декабрь. Тикет в поддержку Beget
   отправлен; долгосрочно — облачный фаервол панели Beget.
+- 01.01.2027 13:02: root-доступ Beget передан поддержке для диагностики netfilter
+  (Иван Анатольевич → Павел Александрович; повторно запросили root: состояние ядра,
+  пакеты, modprobe ip_tables/nf_tables, namespaces, журналы). Схема: root ТОЛЬКО через
+  VNC-консоль панели, SSH root остаётся закрыт (PermitRootLogin no) — критично:
+  ufw/fail2ban на VM мертвы, 22 открыт миру.
+- 12:59: снапшот до работ снят (прогон по SSH под dima) → /tmp/pre-root-snapshot.txt:
+  uname, dpkg linux-image/headers, md5 (prometheus.yml, alerts.yml, json-exporter
+  config.yml, sshd_config, fail2ban jail.d, ufw rules), apt history tail, статусы
+  prometheus/grafana/alertmanager/fail2ban/ufw.
+- 13:02: «Сбросить пароль» в панели Beget (root-пароль генерирует панель, уходит на
+  почту; Дима передаёт его в тикет сам). Ответ поддержке: root через панель/VNC,
+  SSH закрыт намеренно, по завершении отчитаться.
+- План после завершения диагностики: 1) немедленный сброс root-пароля в панели;
+  2) сверка: diff /tmp/pre-root-snapshot.txt, apt history за окно работ, ls -lt /etc
+  за окно, свежие записи journald; 3) проверка живости prometheus/grafana/fail2ban/ufw;
+  4) если netfilter починили — проверить ufw status и счётчики fail2ban.
+  Окно работ (скрыто до сверки Димой): 13:02 МСК 01.01.2027.
+
 
 ### Инцидент 21:12–21:15 (живое подтверждение)
 - ISP умер ~21:12, резерв 3 мин; свет не мигал, ИБП не разряжен (ups_on_battery=0)
