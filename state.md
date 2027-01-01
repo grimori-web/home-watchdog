@@ -3,7 +3,11 @@
 Правило: любое изменение параметров системы сначала попадает сюда, потом в память.
 Если этот файл и память/чат расходятся — прав файл. Обновляется при каждом изменении.
 
-## Версии (на 30.12.2026)
+## Версии (на 31.12.2026)
+- `watchdog.py` (GitHub) — **v5.16** (в бою с 31.12 10:50; 56875 байт; py_compile OK,
+  проверен по API; база v5.15 + счётчик «сбой API»: API_FAIL_PUSH_AFTER=3 в hs-ветке —
+  пуш «вахтёр не может прочитать состояние» после 3 подряд; state.json: api_fail_streak,
+  api_fail_pushed; ms-ветка не тронута). Кандидат из инцидента 30.12 реализован.
 - `watchdog.py` (GitHub) — **v5.15** (в бою с 24.12 16:10; коммит ec228deeab; live md5
   828150411e447f93cf4b7581b5815644, 69643 байт): база v5.14 + распределение ролей —
   письма с маркером [ntfy:ok] не дублируются в TG (квитируются как раньше), [ntfy:fail]
@@ -152,6 +156,9 @@
 - Роутер не достаёт до api.telegram.org (блокировка) — тревоги только с GitHub-раннеров и Beget.
 - Метрики json_home (7): home_state_ts, home_up, home_light_on, home_ups_on_battery,
   home_ups_batt_min, home_mains_ok, home_power_w. wake-report публикует каждые ~3 мин.
+- monitor-state.json (Beget): пушится РОВНО РАЗ В ЧАС (UTC :07:02, hourly cron),
+  а не каждым прогоном; нормальный возраст monitor_state_ts ≈ 0–60 мин + CDN ~5 мин.
+  Прогоны вахтёра — каждые 3 мин, success (подтверждено 31.12 12:10).
 
 ## В бою / в очереди
 - [x] 12.12: аудит VPS — этап A закрыт (веточный `if` на job check, chmod 600
@@ -183,8 +190,11 @@
       подтверждены живьём (тест крон-стоп 18:28 → «⚠️ Вахтёр молчит» с ~18:40,
       возврат 19:21). Финальный expr: ветка 4 первой,
       ((time()-last_over_time(home_state_ts[24h])) > 600) * 0 + 4.
-      Хвосты: тесты 2/3 лестницы (правки json mains_ok/ups_on_battery) — отложены;
-      HB_STALE_MIN=30 — пуш за молчание не подтверждён.
+      Хвосты: Тесты 2/3 пройдены 31.12 живьём: правка json ups_on_battery:1 → жёлтая полоса
+      ~10:59 (CDN ~5 мин подтверждена снова); Keenetic Drop TCP443 к Beget 2–3 мин →
+      🔴 «Мёртв» ~1 мин (probe_success напрямую). ВСЕ 4 состояния v4 подтверждены.
+      Остался тест 1 — реальным отключением интернета (отдельный квест);
+      HB_STALE_MIN=30 — пуш за молчание по-прежнему не подтверждён (не срабатывал).
 - [ ] json-exporter: container_name + home_net_ok (config.yml) — один force-recreate.
 - [x] внедрён 27.12; фактически перешли на ntfy — TG-обход вторичен.
 - [x] 13.12: день готовности TCC выполнен (13:53–15:53): apt upgrade 15 пакетов, swap 1G
@@ -261,8 +271,23 @@
 - [x] 29.12: контроль крона v2.8 — config-2026-12-28.txt (04:17) и config-2026-12-29.txt
       (04:17) на месте, крон на v2.8 стабилен два дня подряд. Тема bkup закрыта полностью.
 - [ ] Хаб: интеграция Ghost Hub в вахтёр; ключ на ноут (id_ed25519_ghost_laptop →
-      authorized_keys хаба) — ждёт спокойного света; монитор_state_ts не экспортируется
-      в Prometheus (опция в очередь); монитор_алерт-счётчик «сбой API» (кандидат).
+      authorized_keys хаба — Дима заполнит у родителей); Алерт MonitorStateStale —
+      НЕ делать пока (ms-ветка вахтёра уже пушит; внешний свидетель — вторым шагом).
+- [x] 31.12: монитор_state_ts экспортируется в Prometheus — закрыт:
+      json-exporter-config-v2.yml (1360 б, md5 70d2df8abe667787240bf238ad3c7ed0,
+      модуль home нетронут + watchdog → monitor_state_ts), prometheus.yml новый
+      (5338 б, md5 e3e3f309b18f69377106bc6f18162107, +job json_watchdog
+      /probe?module=watchdog на raw …/monitor-state.json, 30s, после json_home),
+      alerts.yml новый (5116 б, md5 ec6b3c64afc27ccb48abd702dacf79f9,
+      ExporterDown regex + json_watchdog, 13 алертов). Боевые пути:
+      ~/monitoring/prometheus/ (монтирование ./prometheus:/etc/prometheus),
+      json-конфиг ~/monitoring/json-exporter/config.yml (root:nogroup 640 — замена
+      только sudo install, затем force-recreate json-exporter — грабля инода).
+      Все три на Диске (md5 сверены); 3 строки md5 — в реестр home-scripts вносит Дима.
+      Финал: up{job="json_watchdog"}=1, json-exporter грузит оба модуля.
+      Инцидент ~11:50: в mv/rm-цепочке prometheus.yml исчез (restart-loop «no such
+      file», 9090 refused ~2 мин) — восстановлен; «Expecting value» от curl был
+      refused под -s, не конфигом. Урок: ls /tmp/*.yml ДО mv/rm-цепочек.
 - [x] 30.12 16:06: офисный ключ — решение «нет» (emergency-дверь = штатный офисный
       путь; недоверие админу; YubiKey/FIDO2 — будущее).
 
@@ -406,6 +431,21 @@
 - Установка: scp с ПК (-O -P 222), md5 боевого = эталону 2787779a71ba214c8d3094a97942415e (байт-в-байт), sh -n чисто, ручной прогон rc=0.
 - Грабля установки (повторяющаяся): scp затирает права на 644 → `Permission denied` rc=126 при первом прогоне; лечится `chmod 700`. Внести в камни, если ещё нет.
 - Первый крон-тик на v3.6.2: home-state ts 11:28:07 МСК, net_ok=1, mains_ok=1 — конвейер жив.
+- generation 186 (31.12 10:26): panel-15 «Питание дома» тоже на v4-expr — обе домашние
+  панели (15 stat + 17 timeline) на едином выражении, mappings 1/2/3/4 на месте
+  (panel-15 «2» оранжевый vs panel-17 жёлтый — косметика). Панели «Возраст данных» —
+  две: левая (home_state_ts) пороги 600/900 родные — ок; правая (monitor_state_ts)
+  показала «1 hours» КРАСНЫМ — ЛОЖНЫЙ АЛАРМ: пороги 600/900 скопированы при часовом
+  ритме пуша. НУЖНА ПРАВКА: жёлтый 3600 с, красный 5400 с (синхронно с ms-веткой
+  вахтёра), unit — минуты (правка в Grafana за Димой).
+- 31.12 утро (окно 06:45–07:11): нода Beget потеряла netfilter-модули — ufw
+  «Couldn't determine iptables version», iptables-legacy «Module ip_tables not found»
+  (ядро 7.0.0-44 с 05.12, контейнер не ребутался), iptables-nft «Address family
+  not supported», /proc/net/ip_tables_names пусто. fail2ban с 07:11 «банит в уме»
+  (action iptables-ipset-proto6 падает, ipset «Cannot open session to kernel»).
+  Локально не чинится (модули — слой хоста). sshd жёсткий (ключ, AllowUsers dima,
+  MaxAuthTries 3), брутфорс-фон ~507 неудач за декабрь. Тикет в поддержку Beget
+  отправлен; долгосрочно — облачный фаервол панели Beget.
 
 ### Инцидент 21:12–21:15 (живое подтверждение)
 - ISP умер ~21:12, резерв 3 мин; свет не мигал, ИБП не разряжен (ups_on_battery=0)
